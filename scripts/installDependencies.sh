@@ -27,8 +27,6 @@ if [ ! -d "$JS_LIB" ]; then
     error "JS lib folder not found!"
     exit 1
 else
-    info "Copying nunjucks-slim..."
-    _cp "./node_modules/nunjucks/browser/nunjucks-slim.js" "$JS_LIB"
 
     info "Copying MaterialIcons (material-symbols)..."
     _cp "./node_modules/material-symbols/material-symbols-outlined.woff2" "$FONT_PATH/material-symbols-outlined.woff2"
