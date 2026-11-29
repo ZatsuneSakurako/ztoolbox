@@ -367,7 +367,7 @@ async function sendSocketData() {
 			domain,
 			ip: tabData?.ip,
 			ipMore,
-			pageRating: tabData?.pageRating ?? undefined,
+			useBlur: tabData?.pageRatings.includes('mature') || tabData?.pageRatings.includes('RTA-5042-1996-1400-1577-RTA'),
 		}
 	}
 
