@@ -188,6 +188,44 @@ export async function updateData(activeTab) {
 		return;
 	}
 
+	try {
+		const socketsData = new Map(Object.entries(
+			(await chrome.runtime.sendMessage(chrome.runtime.id, {
+				id: 'getSocketsData',
+				data: {},
+			})) ?? [],
+		));
+
+		/**
+		 *
+		 * @type {ZMenuCommand[]}
+		 */
+		const menuCommands = [];
+		for (let [socketId, data] of socketsData) {
+			menuCommands.push({
+				id: 'tabMover_' + socketId,
+				name: data.tabData?.name ?? data.browserName,
+				title: data.tabData?.name ? data.browserName : undefined,
+				fileName: '_tabMover',
+				autoClose: true,
+				icon: data.tabData?.faviconUrl ?? 'web',
+			})
+		}
+
+		$tabUserStyles.append(ZPanelItem.build({
+			title: 'Tab mover',
+			data: {
+				id: 'tabMover',
+				fileName: '_tabMover',
+				enabled: null,
+				isScriptExecuted: true,
+				menuCommands,
+			},
+		}));
+	} catch (e) {
+		console.error(e);
+	}
+
 	const tabData = await dataPromise;
 	if (!tabData.userStyles.length && !tabData.userScripts.length) {
 		$tabUserStyles.append(ZPanelItem.build({
@@ -309,6 +347,25 @@ document.addEventListener('click', function (ev) {
 	if (!target || !eventName) return;
 
 	console.log(eventName, target, element.dataset.userscriptAutoClose !== undefined);
+
+	if (eventName.startsWith('tabMover_')) {
+		console.trace(eventName);
+		(async () => {
+			const tab = await getCurrentTab();
+			if (!tab) return;
+
+			await chrome.runtime.sendMessage(chrome.runtime.id, {
+				id: 'openUrlNative',
+				data: {
+					socketId: eventName.replace(/^tabMover_/i, ''),
+					tabId: tab.id,
+					url: tab.url,
+				},
+			});
+		})().catch(console.error);
+		return;
+	}
+
 	(async () => {
 		let response = null;
 		try {

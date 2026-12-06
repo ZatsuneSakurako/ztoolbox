@@ -20,7 +20,7 @@
  * @typedef {object} ZItemData
  * @property {string|number}    id
  * @property {string}           [fileName]
- * @property {boolean}          [enabled]
+ * @property {boolean|null}          [enabled]
  * @property {boolean}          [isCss]            True → user style (CSS).
  * @property {boolean}          [isScript]         True → userscript (JS).
  * @property {string[]}         [tags]
@@ -189,7 +189,9 @@ export class ZPanelItem extends HTMLElement {
 		this.setAttribute('name', `${data?.isCss ? 'userStyle' : 'userScript'}-${data.id.toString()}`);
 		this.className = '';
 		this.classList.add(...this.#computeItemClass(data, isExecuted, hasMenu));
-		this.append(data ? this.#buildCheckbox(data) : this.#buildEmptyIcon());
+		if (data.enabled !== null) {
+			this.append(data ? this.#buildCheckbox(data) : this.#buildEmptyIcon());
+		}
 		this.append(this.#buildTitle(data, isExecuted));
 		if (hasMenu) this.append(this.#buildMenuPanel(data, isExecuted));
 	}
@@ -394,7 +396,7 @@ function buildMenuButton(command, fileName) {
  * @returns {void}
  */
 function appendIconToButton(button, command) {
-	if (typeof command.icon === 'string' && command.icon.startsWith('https://')) {
+	if (typeof command.icon === 'string' && /^(https:\/\/|data:image\/)/.test(command.icon)) {
 		appendImageIcon(button, command.icon, '');
 	} else {
 		const glyph = command.icon || DEFAULT_MENU_ICON;

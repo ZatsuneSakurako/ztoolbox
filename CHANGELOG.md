@@ -2,9 +2,9 @@
 * i : Code cleaning
 * i : Move from Nunjuck templates to native [Web Component](https://developer.mozilla.org/en-US/docs/Web/API/Web_components)
 * i : Simplify button from panel header
+* i : Replaced the tab mover, now moving tab from browsers (socket)
 * \- : Remove HTTP status badge
 * \- : Remove new tab page
-* \- : Remove tab mover
 * \- : UserScript manual `run-at` support removed
 
 # 3.8.0

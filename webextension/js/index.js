@@ -2,7 +2,7 @@
 
 import './panelPort.js';
 import './classes/chrome-native.js';
-import {getPreference, isNativeConnected} from './classes/chrome-native.js';
+import {getPreference, getSocketsData, isNativeConnected, openUrlNative} from './classes/chrome-native.js';
 
 import './variousFeatures/contentStyles.js';
 import './variousFeatures/contentScripts.js';
@@ -68,6 +68,35 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 					});
 				}
 				return true;
+			case "getSocketsData":
+				sendResponse(getSocketsData() ?? null);
+				return true;
+			case "openUrlNative": {
+				try {
+					const data = message.data;
+					if (!('socketId' in data) || !data.socketId) {
+						// noinspection ExceptionCaughtLocallyJS
+						throw new Error('MISSING_SOCKET_ID');
+					}
+					if (!('tabId' in data) || !data.tabId) {
+						// noinspection ExceptionCaughtLocallyJS
+						throw new Error('MISSING_TAB_ID');
+					}
+					if (!('url' in data) || !data.url) {
+						// noinspection ExceptionCaughtLocallyJS
+						throw new Error('MISSING_URL');
+					}
+					if (!data.url.url || /^https?:\/\//i.test(data.url.url)) {
+						// noinspection ExceptionCaughtLocallyJS
+						throw new Error(`Only sending http/https url, got ${JSON.stringify(data.url.url)}`)
+					}
+					openUrlNative(data.socketId, data.tabId, data.url);
+				} catch (e) {
+					console.error(e);
+				}
+				sendResponse(true);
+				return true;
+			}
 		}
 	}
 });
