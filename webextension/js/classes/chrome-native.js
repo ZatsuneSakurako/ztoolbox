@@ -120,10 +120,6 @@ export function isNativeConnected() {
 	return isConnected;
 }
 
-socket.on('doRestart', function () {
-	chrome.runtime.restart();
-});
-
 socket.on('disconnect', function (reason, description) {
 	console.log('[NativeMessaging]', 'ws close', reason, description);
 
@@ -167,6 +163,24 @@ socket.on('openUrl', (url, cb) => {
 		});
 	})();
 });
+
+/**
+ *
+ * @param {string} socketId
+ * @param {number} tabId
+ * @param {string} url
+ */
+export function openUrlNative(socketId, tabId, url) {
+	return socket.emit('openUrl', socketId, url, function (reply) {
+		if ('error' in reply && reply.error === false) {
+			console.log('[openUrlNative]', reply);
+			chrome.tabs.remove(tabId)
+				.catch(console.error);
+		} else {
+			console.error('[openUrlNative]', reply);
+		}
+	});
+}
 
 socket.on('closeActiveUrl', async (url) => {
 	const activeTab = await getCurrentTab()
@@ -377,6 +391,17 @@ async function sendSocketData() {
 		extensionId: chrome.runtime.id,
 		tabData,
 	});
+}
+
+let socketsData = null;
+socket.on('onUpdateSocketsData', function (_socketsData) {
+	console.info('[NativeMessaging] onUpdateSocketsData', _socketsData);
+	delete _socketsData[socket.id];
+	socketsData = _socketsData;
+});
+
+export function getSocketsData() {
+	return socketsData;
 }
 
 
