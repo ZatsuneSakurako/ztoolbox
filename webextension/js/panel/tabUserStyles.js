@@ -212,16 +212,18 @@ export async function updateData(activeTab) {
 			})
 		}
 
-		$tabUserStyles.append(ZPanelItem.build({
-			title: 'Tab mover',
-			data: {
-				id: 'tabMover',
-				fileName: '_tabMover',
-				enabled: null,
-				isScriptExecuted: true,
-				menuCommands,
-			},
-		}));
+		if (menuCommands.length > 0) {
+			$tabUserStyles.append(ZPanelItem.build({
+				title: 'Tab mover',
+				data: {
+					id: 'tabMover',
+					fileName: '_tabMover',
+					enabled: null,
+					isScriptExecuted: true,
+					menuCommands,
+				},
+			}));
+		}
 	} catch (e) {
 		console.error(e);
 	}
