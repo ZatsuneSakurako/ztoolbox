@@ -1,6 +1,6 @@
 z-toolbox_dev-*.zip
 /z_toolbox_dev.update.json
-/scripts/release-dev.loc.js
+/scripts/release-dev.loc.ts
 /target
 .goutputstream*
 .env

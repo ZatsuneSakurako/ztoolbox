@@ -3,7 +3,7 @@ import * as path from "node:path";
 import webExt from "web-ext";
 import {exec as _exec} from "child_process";
 import "dotenv/config";
-import {error, info, success, warning} from "./common/custom-console.js";
+import {error, info, success, warning} from "./common/custom-console.ts";
 import {projectRootDir as pwd} from "./projectRootDir.js";
 
 const pJson = JSON.parse(fs.readFileSync(pwd + '/package.json', {encoding: 'utf-8'})),

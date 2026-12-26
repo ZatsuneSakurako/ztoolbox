@@ -1,0 +1,40 @@
+{
+	"$schema": "https://json.schemastore.org/tsconfig",
+	"compilerOptions": {
+		"alwaysStrict": true,
+		"declaration": false,
+		"esModuleInterop": true,
+		"experimentalDecorators": false,
+		"forceConsistentCasingInFileNames": true,
+		"allowImportingTsExtensions": true,
+		"newLine": "LF",
+		"module": "nodenext",
+		"moduleResolution": "node16",
+		"pretty": true,
+		"resolveJsonModule": true,
+		"types": [
+			"node"
+		],
+		"noImplicitAny": true,
+		"noImplicitReturns": true,
+		"sourceMap": true,
+		"strictNullChecks": true,
+		"skipLibCheck": true,
+		"target": "ESNext",
+		"rootDir": "."
+	},
+	"include": [
+		"./main.ts",
+		"./browserViews/js/**/*.ts",
+		"./chrome_messaging/**/*.ts",
+		"./classes/**/*.ts",
+		"./src/**/*.ts",
+		"./locales/**/*.json"
+	],
+	"exclude": [
+		"./node_modules/*.ts",
+		"./**/*.d.ts",
+		"./browserViews/js/_fix_exports.ts",
+		"./browserViews/js/_import-map-loader.ts"
+	]
+}
