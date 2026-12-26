@@ -47,7 +47,7 @@ export interface UserScript {
 	grant?: string[];
 	match?: string[];
 	excludeMatches?: string[];
-	allFrames?: string;
+	allFrames?: boolean;
 	sandbox?: chrome.userScripts.ExecutionWorld;
 }
 
