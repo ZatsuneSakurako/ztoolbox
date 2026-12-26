@@ -25,7 +25,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	if (message.type !== "HEARTBEAT") return;
 
 	console.debug("Background woke up! Received update  ", message.data);
-	const key = `last_update_${sender.tab.id}`;
+	const key = `last_update_${sender.tab?.id ?? 'unknown_tab'}`;
 	browser.storage.local.set({
 		[key]: message.data
 	});
@@ -37,7 +37,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 	if (message.type === "service_worker_keepalive") {
 		console.debug("[DEBUG] Keepalive ping received");
-		return;
+		return false;
 	}
 
 	if (sender.hasOwnProperty("url")) {
@@ -53,7 +53,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 				return true;
 			case "getPreferences":
 				try {
-					const reply = {};
+					const reply: Record<string, ReturnType<typeof getPreference>> = {};
 					for (const prefId of message.data.preferences) {
 						reply[prefId] = getPreference(prefId);
 					}
@@ -99,6 +99,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 			}
 		}
 	}
+	return false;
 });
 
 
