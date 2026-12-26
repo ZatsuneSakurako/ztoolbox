@@ -1,17 +1,7 @@
 (async () => {
-	/**
-	 *
-	 * @type {Map<string, CSSStyleSheet>}
-	 */
-	const injectedStyles = new Map();
+	const injectedStyles = new Map<string, CSSStyleSheet>();
 
-	/**
-	 *
-	 * @param {string} fileName
-	 * @param {string} [css] Undefined to remove it
-	 * @return { Promise<CSSStyleSheet|undefined> }
-	 */
-	const upsertStyle = async (fileName, css) => {
+	const upsertStyle = async (fileName:string, css:string): Promise<CSSStyleSheet|undefined> => {
 		const currentItem = injectedStyles.get(fileName);
 		if (css === undefined) {
 			if (currentItem === undefined) return;
@@ -25,9 +15,9 @@
 			injectedStyles.set(fileName, styleSheet);
 
 			if ('wrappedJSObject' in document) {
-				const sheets = document.wrappedJSObject.adoptedStyleSheets.slice();
+				const sheets = (document.wrappedJSObject as any).adoptedStyleSheets.slice();
 				sheets.push(styleSheet);
-				document.wrappedJSObject.adoptedStyleSheets = sheets;
+				(document.wrappedJSObject as any).adoptedStyleSheets = sheets;
 			} else {
 				document.adoptedStyleSheets.push(styleSheet);
 			}
@@ -69,7 +59,7 @@
 					});
 		} catch (e) {
 			console.error(e);
-			sendResponse({ response: e.toString(), isError: true });
+			sendResponse({ response: `${e}`, isError: true });
 		}
 	});
 })().catch(console.error);

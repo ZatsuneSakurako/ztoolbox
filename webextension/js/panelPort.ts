@@ -1,17 +1,9 @@
-/**
- *
- * @type {Set<chrome.runtime.Port>}
- */
-let panelPorts = new Set();
+let panelPorts = new Set<chrome.runtime.Port>();
 export function getPanelPorts() {
 	return panelPorts;
 }
 
-/**
- *
- * @param {chrome.runtime.Port} port
- */
-function onDisconnect(port) {
+function onDisconnect(port:chrome.runtime.Port) {
 	panelPorts.delete(port);
 	port.onDisconnect.removeListener(onDisconnect);
 }

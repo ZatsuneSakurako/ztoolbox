@@ -1,10 +1,6 @@
-/**
- *
- * @returns {string|undefined}
- */
-function getIcon() {
+function getIcon(): string|undefined {
 	const manifestIcons = chrome.runtime.getManifest().icons;
-	let iconSize;
+	let iconSize:string|undefined = undefined;
 	if (manifestIcons.hasOwnProperty("128")) {
 		iconSize = "128";
 	} else if (manifestIcons.hasOwnProperty("96")) {
@@ -16,21 +12,17 @@ function getIcon() {
 	} else if (manifestIcons.hasOwnProperty("32")) {
 		iconSize = "32";
 	}
-	return manifestIcons[iconSize];
+	return iconSize !== undefined ? manifestIcons[iconSize] : undefined;
 }
+
+type NotificationOptions = { id: string } & Exclude<Parameters<typeof chrome.notifications.create>[0], undefined>;
 
 /**
  *
  * @see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/notifications/NotificationOptions
- * @param { {id?: string, title?: string, contextMessage?: string, iconUrl?: string} } options
- * @return {chrome.notifications.NotificationCreateOptions}
  */
-export function getBasicNotificationOptions(options) {
-	/**
-	 *
-	 * @type {chrome.notifications.NotificationCreateOptions}
-	 */
-	const notificationOpts = {
+export function getBasicNotificationOptions(options: {id?: string, title?: string, message:string, contextMessage?: string, iconUrl?: string}): NotificationOptions {
+	const notificationOpts: NotificationOptions = {
 		type: 'basic',
 		id: options.id ?? crypto.randomUUID(),
 		iconUrl: typeof options.iconUrl === 'string' && !!options.iconUrl ? options.iconUrl : undefined,

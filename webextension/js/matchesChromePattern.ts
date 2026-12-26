@@ -2,11 +2,11 @@
  * Checks if a given URL matches a Chrome extension match pattern.
  *
  * @source Gemini AI-generated code
- * @param {string} urlString The URL to check.
- * @param {string} patternString The match pattern (e.g., "*://*.google.com/*", "https://mail.google.com/").
- * @returns {boolean} True if the URL matches the pattern, false otherwise.
+ * @param urlString The URL to check.
+ * @param patternString The match pattern (e.g., "*://*.google.com/*", "https://mail.google.com/").
+ * @returns True if the URL matches the pattern, false otherwise.
  */
-export function matchesChromePattern(urlString, patternString) {
+export function matchesChromePattern(urlString:string, patternString:string): boolean {
 	// Handle the special "<all_urls>" pattern
 	if (patternString === "<all_urls>") {
 		patternString = "*://*/*";
