@@ -288,8 +288,8 @@ const onUserScriptUpdate = debounceWithArgumentPreserving<[string]>(async functi
 	const tabData = await getTabUserStyles(currentTab!);
 	const userScriptIds = new Set<string>();
 	for (const [userScriptId] of args) {
-		userScriptIds.add(userScriptId[0]);
-		tabData.executedScripts.add(userScriptId[0]);
+		userScriptIds.add(userScriptId);
+		tabData.executedScripts.add(userScriptId);
 	}
 
 	for (const userScriptId of userScriptIds) {
