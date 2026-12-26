@@ -13,7 +13,8 @@
 		"resolveJsonModule": true,
 		"types": [
 			"chrome-types",
-			"node"
+			"node",
+			"user-agent-data-types"
 		],
 		"noImplicitAny": true,
 		"noImplicitReturns": true,
