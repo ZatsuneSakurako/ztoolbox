@@ -1,3 +1,13 @@
+import {IUserscriptJson} from "../classes/bo/userscript.js";
+
+export interface IUserscriptJson_resolved extends IUserscriptJson {
+	dirname?: string;
+	sortName?: string;
+	tmpIndex?: number;
+}
+
+
+
 /** Matching settings for a user style's URL target. */
 export interface UserStyleUrl {
 	domain: string | string[];

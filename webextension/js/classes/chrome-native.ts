@@ -6,6 +6,7 @@ import {_tabStylesStoreKey} from "../constants.js";
 import {getPanelPorts} from "../panelPort.js";
 import {UserStyleTabData} from "../variousFeatures/types.js";
 import type {ClientToServerEvents, IChromeExtensionData, ServerToClientEvents} from "./bo/chromeNative.js";
+import {IUserscriptJson} from "./bo/userscript.js";
 
 let chrome_native_token: string|null = null;
 // noinspection JSUnusedGlobalSymbols
@@ -452,23 +453,7 @@ export function getPreference(id:string): any {
 
 
 
-/**
- * @typedef {object} IUserscriptJson
- * @property {string} name
- * @property {string} fileName
- * @property {string} ext
- * @property {string} content
- * @property {string[]} [domains]
- * @property {string[]} tags
- * @property {string[]} [match]
- * @property {string[]} [excludeMatches]
- * @property {Dict<string | boolean>} meta
- */
-/**
- *
- * @return {Promise<IUserscriptJson[] | void>}
- */
-export async function getUserscripts() {
+export async function getUserscripts(): Promise<IUserscriptJson[] | void> {
 	const {result} = await socket.timeout(timeout).emitWithAck('getUserscripts');
 	return result;
 }

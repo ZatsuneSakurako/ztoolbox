@@ -2,7 +2,8 @@ import {getUserscripts} from "../classes/chrome-native.js";
 import {_tabStylesStoreKey, _userStylesStateStoreKey, _userStylesStoreKey, webRequestFilter,} from "../constants.js";
 import {contentScripts} from "./contentScripts.js";
 import {errorToString} from "../utils/errorToString.js";
-import {UserScript, UserStyle, UserStyleTabData} from "./types.js";
+import {IUserscriptJson_resolved, UserScript, UserStyle, UserStyleTabData} from "./types.js";
+import {IUserscriptJson} from "../classes/bo/userscript.js";
 
 type chromeOnCommittedDetails = Parameters<Parameters<typeof chrome.webNavigation.onCommitted.addListener>[0]>[0];
 
@@ -478,36 +479,6 @@ function splitDirnameAndBasename(path: string): { basename: string; dirname: str
 	};
 }
 
-type UserScriptMeta = {
-	index?: string;
-	disabled?: boolean;
-	startWith?: string;
-	endWith?: string;
-	regex?: string;
-	domain?: string | string[];
-	allFrames?: boolean;
-	injectAs?: UserStyle['injectAs'];
-	icon?: string;
-	sandbox?: chrome.userScripts.ExecutionWorld;
-	'run-at'?: UserScript['runAt'];
-};
-
-type RawUserScript = {
-	fileName: string;
-	name?: string;
-	ext: string;
-	content: string;
-	tags: string[];
-	domains?: string[];
-	grant?: string[];
-	match?: string[];
-	excludeMatches?: string[];
-	meta: UserScriptMeta;
-	dirname?: string;
-	sortName?: string;
-	tmpIndex?: number;
-};
-
 type UserScriptData = {
 	grant?: string[];
 	match?: string[];
@@ -526,22 +497,24 @@ type UserScriptData = {
 };
 
 export async function updateStyles(): Promise<void> {
-	const userscripts: RawUserScript[] = (await getUserscripts())
-		.map((userscript: RawUserScript) => {
+	const userscripts: IUserscriptJson_resolved[] = ((await getUserscripts()) ?? [])
+		.map<IUserscriptJson_resolved>((userscript: IUserscriptJson) => {
 			// Make sure to only have / as path separator
-			userscript.fileName = normalizeSlashes(userscript.fileName);
-			const {dirname, basename} = splitDirnameAndBasename(userscript.fileName);
-			userscript.dirname = dirname;
+			const fileName = normalizeSlashes(userscript.fileName);
+			const {dirname, basename} = splitDirnameAndBasename(fileName);
 
 			const newPath: string[] = [];
-			if (userscript.dirname) newPath.push(userscript.dirname);
+			if (dirname) newPath.push(dirname);
 			newPath.push(userscript.name ?? basename);
 
-			userscript.sortName = newPath.join('/');
-			return userscript;
+			return Object.assign(userscript, {
+				fileName,
+				dirname,
+				sortName: newPath.join('/'),
+			});
 		});
 
-	const grouped = new Map<string, RawUserScript[]>();
+	const grouped = new Map<string, IUserscriptJson_resolved[]>();
 	for (const userscript of userscripts) {
 		const tag = userscript.tags.at(0) ?? '_none',
 			groupList = grouped.get(tag) ?? [];
@@ -570,6 +543,13 @@ export async function updateStyles(): Promise<void> {
 	 * Move item that have an index in meta (meta.index starts with 0)
 	 */
 	userscripts.sort((a, b) => {
+		if (typeof a.meta.index === 'boolean') {
+			throw new Error('UNEXPECTED_META_INDEX');
+		}
+		if (typeof b.meta.index === 'boolean') {
+			throw new Error('UNEXPECTED_META_INDEX');
+		}
+
 		const aIndex = a.meta.index !== undefined ? parseInt(a.meta.index) : a.tmpIndex ?? 0,
 			bIndex = b.meta.index !== undefined ? parseInt(b.meta.index) : b.tmpIndex ?? 0;
 		if (aIndex === bIndex && a.meta.index !== b.meta.index) {
@@ -588,16 +568,27 @@ export async function updateStyles(): Promise<void> {
 	const newUserStyles: UserStyle[] = [],
 		newUserScripts: UserScriptData[] = [];
 	for (const [index, userscript] of userscripts.entries()) {
-		const result = /^(?<baseId>.*)\.user\.(?<ext>\w+)$/.exec(userscript.fileName);
-		const splitFilename = result?.groups as UserStyle['splitFilename'] | undefined;
+		const result = /^(?<baseId>.*)\.user\.(?<ext>\w+)$/.exec(userscript.fileName),
+			splitFilename = result?.groups as UserStyle['splitFilename'] | undefined;
+
+		const userscriptMeta = userscript.meta,
+			allFrames = typeof userscriptMeta.allFrames === 'boolean' ? userscriptMeta.allFrames : false;
+
 		if (userscript.ext === 'css') {
+			let injectAs: UserStyle['injectAs'] = undefined;
+			if (userscriptMeta.injectAs === "adoptedCss" || userscriptMeta.injectAs === "author" || userscriptMeta.injectAs === "user") {
+				injectAs = userscriptMeta.injectAs;
+			} else if (userscriptMeta.injectAs !== undefined) {
+				throw new Error('USERSTYLE_INVALID_INJECT_AS');
+			}
+
 			newUserStyles.push({
 				url: {
 					// A style without a domain matches nothing; an empty list says that explicitly.
 					domain: userscript.domains ?? userscript.meta.domain ?? [],
-					startWith: userscript.meta.startWith,
-					endWith: userscript.meta.endWith,
-					regex: userscript.meta.regex,
+					startWith: typeof userscriptMeta.startWith === 'string' ? userscriptMeta.startWith : undefined,
+					endWith: typeof userscriptMeta.endWith === 'string' ? userscriptMeta.endWith : undefined,
+					regex: typeof userscriptMeta.regex === 'string' ? userscriptMeta.regex : undefined,
 				},
 				index,
 				name: userscript.name ?? '',
@@ -606,10 +597,39 @@ export async function updateStyles(): Promise<void> {
 				enabled: !userscript.meta.disabled,
 				tags: userscript.tags,
 				css: userscript.content,
-				allFrames: userscript.meta.allFrames,
-				injectAs: userscript.meta.injectAs,
+				allFrames: allFrames,
+				injectAs: injectAs,
 			});
 		} else if (userscript.ext === 'js') {
+			let sandbox: UserScript['sandbox'] = undefined;
+			if (userscriptMeta.sandbox === "MAIN" || userscriptMeta.sandbox === "USER_SCRIPT") {
+				sandbox = userscriptMeta.sandbox;
+			} else if (userscriptMeta.sandbox !== undefined) {
+				throw new Error('USERSCRIPT_INVALID_SANDBOX');
+			}
+
+			let runAt: UserScript['runAt'] = undefined;
+			switch (userscriptMeta['run-at']) {
+				case "document_start":
+				case "document_idle":
+				case "document_end":
+					runAt = userscriptMeta['run-at'];
+					break;
+				case "document-start":
+					runAt = 'document_start';
+					break;
+				case "document-idle":
+					runAt = 'document_idle';
+					break;
+				case "document-end":
+					runAt = 'document_end';
+					break;
+				default:
+					if (userscriptMeta['run-at'] !== undefined) {
+						throw new Error('USERSCRIPT_INVALID_RUN_AT');
+					}
+			}
+
 			newUserScripts.push({
 				grant: userscript.grant,
 				match: userscript.match,
@@ -619,12 +639,12 @@ export async function updateStyles(): Promise<void> {
 				fileName: userscript.fileName,
 				splitFilename,
 				enabled: !userscript.meta.disabled,
-				icon: userscript.meta.icon,
+				icon: typeof userscriptMeta.icon === 'string' ? userscriptMeta.icon : undefined,
 				tags: userscript.tags,
 				script: userscript.content,
-				allFrames: userscript.meta.allFrames,
-				sandbox: userscript.meta.sandbox,
-				runAt: userscript.meta['run-at'],
+				allFrames,
+				sandbox,
+				runAt,
 			});
 		}
 	}
