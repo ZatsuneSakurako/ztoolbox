@@ -25,11 +25,11 @@
 		"web-ext-types": "^3.2.1"
 	},
 	"scripts": {
-		"build": "tsc",
+		"build": "tsc --build tsconfig.json tsconfig-nomodule.json",
 		"postinstall": "./scripts/installDependencies.sh",
 		"release:dev": "node scripts/release-dev.ts",
 		"test": "./scripts/test.sh",
-		"watch": "tsc --watch"
+		"watch": "tsc --build tsconfig.json tsconfig-nomodule.json --watch"
 	},
 	"engines": {
 		"node": ">=24.0.0",

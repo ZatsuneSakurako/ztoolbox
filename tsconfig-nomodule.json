@@ -1,0 +1,35 @@
+{
+	"$schema": "https://json.schemastore.org/tsconfig",
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"alwaysStrict": true,
+		"declaration": false,
+		"experimentalDecorators": false,
+		"forceConsistentCasingInFileNames": true,
+		"newLine": "LF",
+		"module": "Preserve",
+		"moduleResolution": "bundler",
+		"pretty": true,
+		"resolveJsonModule": false,
+		"types": [
+			"chrome-types",
+			"node",
+			"user-agent-data-types"
+		],
+		"noImplicitAny": true,
+		"noImplicitReturns": true,
+		"sourceMap": true,
+		"strictNullChecks": true,
+		"skipLibCheck": true,
+		"target": "ESNext",
+		"rootDir": "."
+	},
+	"files": [
+		"./webextension/js/variousFeatures/contentScripts/injectStyles.ts"
+	],
+	"include": [
+	],
+	"exclude": [
+		"**/*.ts"
+	]
+}

@@ -579,7 +579,7 @@ export async function updateStyles(): Promise<void> {
 			if (userscriptMeta.injectAs === "adoptedCss" || userscriptMeta.injectAs === "author" || userscriptMeta.injectAs === "user") {
 				injectAs = userscriptMeta.injectAs;
 			} else if (userscriptMeta.injectAs !== undefined) {
-				throw new Error('USERSTYLE_INVALID_INJECT_AS');
+				throw new Error(`USERSTYLE_INVALID_INJECT_AS ${userscriptMeta.injectAs}`);
 			}
 
 			newUserStyles.push({
@@ -605,7 +605,7 @@ export async function updateStyles(): Promise<void> {
 			if (userscriptMeta.sandbox === "MAIN" || userscriptMeta.sandbox === "USER_SCRIPT") {
 				sandbox = userscriptMeta.sandbox;
 			} else if (userscriptMeta.sandbox !== undefined) {
-				throw new Error('USERSCRIPT_INVALID_SANDBOX');
+				throw new Error(`USERSCRIPT_INVALID_SANDBOX ${userscriptMeta.sandbox}`);
 			}
 
 			let runAt: UserScript['runAt'] = undefined;
@@ -613,6 +613,7 @@ export async function updateStyles(): Promise<void> {
 				case "document_start":
 				case "document_idle":
 				case "document_end":
+				case "panel":
 					runAt = userscriptMeta['run-at'];
 					break;
 				case "document-start":
@@ -626,7 +627,7 @@ export async function updateStyles(): Promise<void> {
 					break;
 				default:
 					if (userscriptMeta['run-at'] !== undefined) {
-						throw new Error('USERSCRIPT_INVALID_RUN_AT');
+						throw new Error(`USERSCRIPT_INVALID_RUN_AT ${userscriptMeta['run-at']}`);
 					}
 			}
 

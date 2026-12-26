@@ -30,6 +30,7 @@
 	],
 	"exclude": [
 		"./node_modules/*.ts",
+		"./webextension/js/variousFeatures/contentScripts/injectStyles.ts",
 		"./**/*.d.ts"
 	]
 }
