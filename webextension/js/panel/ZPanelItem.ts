@@ -1,65 +1,76 @@
 /**
  * A context-menu command registered by a userscript.
- *
- * @typedef {object} ZMenuCommand
- * @property {string}   id          Command id (`data-userscript-menu-command`).
- * @property {string}   name        Visible label.
- * @property {string}   [title]     Tooltip; falls back to `name`.
- * @property {string}   [fileName]  Script that registered the command.
- * @property {string}   [icon]      Material symbol name, or an `https://` image URL.
- * @property {string}   [accessKey] Keyboard access key.
- * @property {boolean}  [autoClose] Close the menu after click. Default: true.
- * @property {boolean}  [iconOnly]  Render icon without label text. Default: false.
  */
+export interface ZMenuCommand {
+	/** Command id (`data-userscript-menu-command`). */
+	id: string;
+	/** Visible label. */
+	name: string;
+	/** Tooltip; falls back to `name`. */
+	title?: string;
+	/** Script that registered the command. */
+	fileName?: string;
+	/** Material symbol name, or an `https://` image URL. */
+	icon?: string;
+	/** Keyboard access key. */
+	accessKey?: string;
+	/** Close the menu after click. Default: true. */
+	autoClose?: boolean;
+	/** Render icon without label text. Default: false. */
+	iconOnly?: boolean;
+}
 
 /**
  * The `data` object attached to a list entry.
  * Like in the original template (`not item.data`), any falsy value
  * (false, null, undefined…) renders the "Aucun style" empty state.
- *
- * @typedef {object} ZItemData
- * @property {string|number}    id
- * @property {string}           [fileName]
- * @property {boolean|null}          [enabled]
- * @property {boolean}          [isCss]            True → user style (CSS).
- * @property {boolean}          [isScript]         True → userscript (JS).
- * @property {string[]}         [tags]
- * @property {boolean|null}     [isScriptExecuted]
- * @property {ZMenuCommand[]}   [menuCommands]
  */
+export interface ZItemData {
+	id: string | number;
+	fileName?: string;
+	enabled?: boolean | null;
+	/** True → user style (CSS). */
+	isCss?: boolean;
+	/** True → userscript (JS). */
+	isScript?: boolean;
+	tags?: string[];
+	isScriptExecuted?: boolean | null;
+	menuCommands?: ZMenuCommand[];
+}
 
 /**
  * One list entry, as consumed by the components.
- *
- * @typedef {object} ZEntry
- * @property {string|null}              [title] Override text shown in the row title.
- * @property {ZItemData|false|null}     [data]  Falsy → "Aucun style" empty state.
  */
+export interface ZEntry {
+	/** Override text shown in the row title. */
+	title?: string | null;
+	/** Falsy → "Aucun style" empty state. */
+	data?: ZItemData | false | null;
+}
 
-/** @constant {string} Src of the CSS logo icon (extension-internal asset). */
+/** Src of the CSS logo icon (extension-internal asset). */
 const CSS_LOGO_SRC = '/assets/img/Official_CSS_Logo.svg';
 
-/** @constant {string} Src of the JS logo icon (extension-internal asset). */
+/** Src of the JS logo icon (extension-internal asset). */
 const JS_LOGO_SRC = '/assets/img/JavaScript-logo.png';
 
-/** @constant {string} Text shown when an entry has no data. */
+/** Text shown when an entry has no data. */
 const EMPTY_ITEM_LABEL = 'Aucun style';
 
-/** @constant {string} Material glyph used when a menu command has no icon. */
+/** Material glyph used when a menu command has no icon. */
 const DEFAULT_MENU_ICON = 'manufacturing';
 
-/** @constant {string} Non-breaking space used in the spacer label. */
+/** Non-breaking space used in the spacer label. */
 const NO_BREAK_SPACE = '\u00A0';
 
 /**
  * Creates an element, sets class and text content.
- *
- * @param {string} tag
- * @param {string} [className]
- * @param {string} [text]
- * @returns {HTMLElement}
  */
-function elt(tag, className, text) {
+function elt<K extends keyof HTMLElementTagNameMap>(
+	tag: K,
+	className?: string,
+	text?: string,
+): HTMLElementTagNameMap[K] {
 	const node = document.createElement(tag);
 	if (className) node.className = className;
 	if (text !== undefined) node.textContent = text;
@@ -68,26 +79,16 @@ function elt(tag, className, text) {
 
 /**
  * Sets an attribute only when the value is defined.
- *
- * @param {Element} element
- * @param {string}  name
- * @param {string}  [value]
- * @returns {void}
  */
-function setAttributeIfDefined(element, name, value) {
+function setAttributeIfDefined(element: Element, name: string, value?: string | null): void {
 	if (value !== undefined && value !== null) element.setAttribute(name, value);
 }
 
 /**
  * Appends a lazily-loaded `<img>` icon.
  * `src` must be a static, extension-internal asset URL.
- *
- * @param {HTMLElement} parent
- * @param {string}      src
- * @param {string}      alt
- * @returns {void}
  */
-function appendImageIcon(parent, src, alt) {
+function appendImageIcon(parent: HTMLElement, src: string, alt: string): void {
 	const img = document.createElement('img');
 	img.className = 'icon';
 	img.src = src;
@@ -102,31 +103,23 @@ function appendImageIcon(parent, src, alt) {
  * including its quirk: `undefined === undefined` counts as a match.
  * Replace with `cmd?.fileName != null && cmd.fileName === data?.fileName`
  * if stricter semantics are wanted.
- *
- * @param {ZMenuCommand}   command
- * @param {ZItemData|null} itemData
- * @returns {boolean}
  */
-function belongsToItem(command, itemData) {
+function belongsToItem(
+	command: ZMenuCommand | null | undefined,
+	itemData: ZItemData | null | undefined,
+): boolean {
 	return command?.fileName === itemData?.fileName;
 }
 
 /**
  * Commands of `itemData` that will be rendered as menu buttons.
- *
- * @param {ZItemData|null} itemData
- * @returns {ZMenuCommand[]}
  */
-function commandsFor(itemData) {
+function commandsFor(itemData: ZItemData | null | undefined): ZMenuCommand[] {
 	return (itemData?.menuCommands ?? []).filter((cmd) => belongsToItem(cmd, itemData));
 }
 
 export class ZPanelItem extends HTMLElement {
-
-	/**
-	 * @type {ZEntry|null}
-	 */
-	#entry = null;
+	#entry: ZEntry | null = null;
 
 	constructor() {
 		super();
@@ -134,12 +127,9 @@ export class ZPanelItem extends HTMLElement {
 
 	/**
 	 * Builds a `<z-panel-item>` row for one entry (append-style usage).
-	 *
-	 * @param {ZEntry} entry
-	 * @returns {ZPanelItem}
 	 */
-	static build(entry) {
-		const row = document.createElement('z-panel-item');
+	static build(entry: ZEntry): ZPanelItem {
+		const row = document.createElement('z-panel-item') as ZPanelItem;
 		row.item = entry;
 		return row;
 	}
@@ -150,21 +140,16 @@ export class ZPanelItem extends HTMLElement {
 	 * empty state, matching the template's `not item.data`.
 	 * The host class list is refreshed with the template wrapper's
 	 * `fui-list-item …` classes.
-	 *
-	 * @param {ZEntry|null} entry
-	 * @returns {void}
 	 */
-	set item(entry) {
+	set item(entry: ZEntry | null) {
 		this.#entry = entry ?? null;
 		this.#render();
 	}
 
 	/**
 	 * Currently assigned entry.
-	 *
-	 * @returns {ZEntry|null}
 	 */
-	get item() {
+	get item(): ZEntry | null {
 		return this.#entry;
 	}
 
@@ -175,21 +160,20 @@ export class ZPanelItem extends HTMLElement {
 	 *     <label class="title"> … </label>
 	 *     [<div class="data"> … </div>]
 	 *   </z-panel-item>
-	 *
-	 * @private
-	 * @returns {void}
 	 */
-	#render() {
+	#render(): void {
 		this.replaceChildren();
 
-		const data       = this.#entry?.data || null;
+		const data = this.#entry?.data || null;
 		const isExecuted = data?.isScriptExecuted === true;
-		const hasMenu    = commandsFor(data).length > 0;
+		const hasMenu = commandsFor(data).length > 0;
 
-		this.setAttribute('name', `${data?.isCss ? 'userStyle' : 'userScript'}-${data.id.toString()}`);
+		// The template dereferences `data` unconditionally, so the empty
+		// state has to survive without it — see the non-null assertions below.
+		this.setAttribute('name', `${data!.isCss ? 'userStyle' : 'userScript'}-${data!.id}`);
 		this.className = '';
 		this.classList.add(...this.#computeItemClass(data, isExecuted, hasMenu));
-		if (data.enabled !== null) {
+		if (data!.enabled !== null) {
 			this.append(data ? this.#buildCheckbox(data) : this.#buildEmptyIcon());
 		}
 		this.append(this.#buildTitle(data, isExecuted));
@@ -198,59 +182,41 @@ export class ZPanelItem extends HTMLElement {
 
 	/**
 	 * Class list, in template order: base + type + is-executed + no-data.
-	 *
-	 * @private
-	 * @param {ZItemData|null} data
-	 * @param {boolean}        isExecuted
-	 * @param {boolean}        hasMenu
-	 * @returns {string}
 	 */
-	#computeItemClass(data, isExecuted, hasMenu) {
+	#computeItemClass(data: ZItemData | null, isExecuted: boolean, hasMenu: boolean): string[] {
 		const type = data?.isCss ? 'userStyle' : 'userScript';
 		return [
 			'fui-list-item',
 			type,
 			isExecuted && 'is-executed',
 			!hasMenu && 'no-data',
-		].filter(item => !!item);
+		].filter((item): item is string => !!item);
 	}
 
 	/**
 	 * The enable/disable checkbox bound to the entry.
-	 *
-	 * @private
-	 * @param {ZItemData} data
-	 * @returns {HTMLInputElement}
 	 */
-	#buildCheckbox(data) {
+	#buildCheckbox(data: ZItemData): HTMLInputElement {
 		const checkbox = document.createElement('input');
 		checkbox.type = 'checkbox';
-		checkbox.name = `${data?.isCss ? 'userStyle' : 'userScript'}-${data.id}`;
+		checkbox.name = `${data.isCss ? 'userStyle' : 'userScript'}-${data.id}`;
 		checkbox.value = data.fileName ?? '';
-		checkbox.id = (data.id).toString();
+		checkbox.id = data.id.toString();
 		checkbox.checked = data.enabled === true;
 		return checkbox;
 	}
 
 	/**
 	 * Empty-state icon shown when the entry has no data.
-	 *
-	 * @private
-	 * @returns {HTMLElement}
 	 */
-	#buildEmptyIcon() {
+	#buildEmptyIcon(): HTMLElement {
 		return elt('span', 'icon material-symbols-outlined', 'tab');
 	}
 
 	/**
 	 * Row title: label with tooltip, warning mark, type icons and text.
-	 *
-	 * @private
-	 * @param {ZItemData|null} data
-	 * @param {boolean}        isExecuted
-	 * @returns {HTMLLabelElement}
 	 */
-	#buildTitle(data, isExecuted) {
+	#buildTitle(data: ZItemData | null, isExecuted: boolean): HTMLLabelElement {
 		const title = elt('label', 'title ellipse');
 
 		if (data) {
@@ -266,12 +232,8 @@ export class ZPanelItem extends HTMLElement {
 
 	/**
 	 * Tooltip text: "Tag : a" or "Tags : a, b"; undefined without tags.
-	 *
-	 * @private
-	 * @param {ZItemData|null} data
-	 * @returns {string|undefined}
 	 */
-	#computeTooltip(data) {
+	#computeTooltip(data: ZItemData | null): string | undefined {
 		const tags = data?.tags ?? [];
 		if (tags.length === 0) return undefined;
 		const noun = tags.length > 1 ? 'Tags' : 'Tag';
@@ -280,38 +242,24 @@ export class ZPanelItem extends HTMLElement {
 
 	/**
 	 * Warning glyph span for unexecuted scripts (empty glyph when disabled).
-	 *
-	 * @private
-	 * @param {ZItemData} data
-	 * @returns {HTMLElement}
 	 */
-	#buildWarningMark(data) {
+	#buildWarningMark(data: ZItemData): HTMLElement {
 		const glyph = data.enabled ? 'warning' : '';
 		return elt('span', 'float-left material-symbols-outlined', glyph);
 	}
 
 	/**
 	 * Adds the CSS and/or JS logo images depending on entry type.
-	 *
-	 * @private
-	 * @param {HTMLLabelElement} title
-	 * @param {ZItemData}        data
-	 * @returns {void}
 	 */
-	#addTypeIcons(title, data) {
-		if (data.isCss)    appendImageIcon(title, CSS_LOGO_SRC, 'css');
-		if (data.isScript) appendImageIcon(title, JS_LOGO_SRC,  'js');
+	#addTypeIcons(title: HTMLLabelElement, data: ZItemData): void {
+		if (data.isCss) appendImageIcon(title, CSS_LOGO_SRC, 'css');
+		if (data.isScript) appendImageIcon(title, JS_LOGO_SRC, 'js');
 	}
 
 	/**
 	 * Adds the title text: entry override, or "Aucun style" when no data.
-	 *
-	 * @private
-	 * @param {HTMLLabelElement} title
-	 * @param {ZItemData|null}   data
-	 * @returns {void}
 	 */
-	#addTitleText(title, data) {
+	#addTitleText(title: HTMLLabelElement, data: ZItemData | null): void {
 		const overrideText = this.#entry?.title;
 		const text = overrideText ?? (data ? undefined : EMPTY_ITEM_LABEL);
 		if (text !== undefined) title.append(document.createTextNode(text));
@@ -319,13 +267,8 @@ export class ZPanelItem extends HTMLElement {
 
 	/**
 	 * `<div class="data">` — menu list when executed, spacer label otherwise.
-	 *
-	 * @private
-	 * @param {ZItemData|null} data
-	 * @param {boolean}        isExecuted
-	 * @returns {HTMLElement}
 	 */
-	#buildMenuPanel(data, isExecuted) {
+	#buildMenuPanel(data: ZItemData | null, isExecuted: boolean): HTMLElement {
 		const panel = elt('div', 'data');
 		panel.append(isExecuted ? this.#buildMenuList(data) : this.#buildSpacerLabel(data));
 		return panel;
@@ -333,12 +276,8 @@ export class ZPanelItem extends HTMLElement {
 
 	/**
 	 * `<ul class="data-list">` with one button per matching command.
-	 *
-	 * @private
-	 * @param {ZItemData|null} data
-	 * @returns {HTMLUListElement}
 	 */
-	#buildMenuList(data) {
+	#buildMenuList(data: ZItemData | null): HTMLUListElement {
 		const list = elt('ul', 'data-list');
 		for (const command of commandsFor(data)) {
 			const cell = elt('li', 'data-list-item');
@@ -350,12 +289,8 @@ export class ZPanelItem extends HTMLElement {
 
 	/**
 	 * Spacer label (`&nbsp;`) emitted when the script is not executed.
-	 *
-	 * @private
-	 * @param {ZItemData|null} data
-	 * @returns {HTMLLabelElement}
 	 */
-	#buildSpacerLabel(data) {
+	#buildSpacerLabel(data: ZItemData | null): HTMLLabelElement {
 		const spacer = elt('label', 'd-block', NO_BREAK_SPACE);
 		if (data) spacer.htmlFor = data.id.toString();
 		return spacer;
@@ -365,12 +300,8 @@ export class ZPanelItem extends HTMLElement {
 /**
  * Builds one `<button>` for a menu command.
  * Free function: it depends only on its arguments.
- *
- * @param {ZMenuCommand} command
- * @param {string=}      fileName Script the button belongs to (`data-target`).
- * @returns {HTMLButtonElement}
  */
-function buildMenuButton(command, fileName) {
+function buildMenuButton(command: ZMenuCommand, fileName?: string): HTMLButtonElement {
 	const button = document.createElement('button');
 	button.className = command.iconOnly ? 'ellipse icon-only' : 'ellipse';
 	button.dataset.target = fileName ?? '';
@@ -390,12 +321,8 @@ function buildMenuButton(command, fileName) {
 /**
  * Adds the command's icon to the button: remote icons (https://…) become
  * `<img>`, local names become material glyph spans.
- *
- * @param {HTMLButtonElement} button
- * @param {ZMenuCommand}      command
- * @returns {void}
  */
-function appendIconToButton(button, command) {
+function appendIconToButton(button: HTMLButtonElement, command: ZMenuCommand): void {
 	if (typeof command.icon === 'string' && /^(https:\/\/|data:image\/)/.test(command.icon)) {
 		appendImageIcon(button, command.icon, '');
 	} else {

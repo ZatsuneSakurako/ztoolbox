@@ -4,13 +4,19 @@ import {port} from "../panel/panel-port.js";
 import {getPreferences} from './chrome-preferences.js';
 
 class Color {
-	constructor(hexColorCode){
+	R:number;
+	G:number;
+	B:number;
+	constructor(hexColorCode:string) {
 		const getCodes =  /^#([\da-fA-F]{2,2})([\da-fA-F]{2,2})([\da-fA-F]{2,2})$/;
-		if(getCodes.test(hexColorCode)){
+		if (getCodes.test(hexColorCode)){
 			const result = getCodes.exec(hexColorCode);
-			this.R= parseInt(result[1],16);
-			this.G= parseInt(result[2],16);
-			this.B= parseInt(result[3],16);
+			if (!result) throw new Error(`Invalid hex color code: ${hexColorCode}`);
+			this.R = parseInt(result[1],16);
+			this.G = parseInt(result[2],16);
+			this.B = parseInt(result[3],16);
+		} else {
+			throw new Error(`Invalid hex color code: ${hexColorCode}`);
 		}
 	}
 
@@ -25,18 +31,19 @@ class Color {
 		
 		r /= 255; g /= 255; b /= 255;
 		let max = Math.max(r, g, b), min = Math.min(r, g, b);
-		let h, s, l = (max + min) / 2;
+		let h:number|undefined = undefined, s:number, l:number = (max + min) / 2;
 
 		if (max === min) {
 			h = s = 0; // achromatic
 		} else {
 			let d = max - min;
 			s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-			switch(max){
+			switch(max) {
 				case r: h = (g - b) / d + (g < b ? 6 : 0); break;
 				case g: h = (b - r) / d + 2; break;
 				case b: h = (r - g) / d + 4; break;
 			}
+			if (h === undefined) throw new Error(`Invalid hex color code: ${h}`);
 			h /= 6;
 		}
 		return {"H": h * 360, "S": s * 100 + "%", "L": l * 100 + "%"};
@@ -44,27 +51,19 @@ class Color {
 }
 
 export const THEME_LS_PREF_CACHE_KEY = '__theme_pref_cache';
-/**
- *
- * @type {HTMLLinkElement|null}
- */
-let themeStylesheetNode = null;
-/**
- *
- * @param {string} [currentTheme]
- * @param {string} [background_color]
- * @return {Promise<void>}
- */
-export async function theme_update(currentTheme, background_color) {
+
+let themeStylesheetNode: HTMLLinkElement|null = null;
+
+export async function theme_update(currentTheme?:string, background_color?:string): Promise<void> {
 	if (!themeStylesheetNode) {
 		themeStylesheetNode = document.querySelector('#theme-stylesheet');
 	}
 
-	if (currentTheme === undefined && background_color === undefined) {
+	if (currentTheme === undefined || background_color === undefined) {
 		let optionCache = null;
 		if (self.localStorage) {
 			try {
-				optionCache = JSON.parse(self.localStorage.getItem(THEME_LS_PREF_CACHE_KEY));
+				optionCache = JSON.parse(self.localStorage.getItem(THEME_LS_PREF_CACHE_KEY)!);
 
 				currentTheme = optionCache.theme;
 				background_color = optionCache.background_color;
@@ -111,6 +110,8 @@ export async function theme_update(currentTheme, background_color) {
 			values = [`${baseColor_L * 100}%`, `${(baseColor_L - 0.25) * 100}%`, `${(baseColor_L + 0.25) * 100}%`];
 		}
 	}
+
+	if (!values) throw new Error(`Invalid theme theme: ${currentTheme}`);
 
 	const primary = values[0],
 		primaryDark = values[1],

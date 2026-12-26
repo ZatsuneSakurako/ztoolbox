@@ -1,9 +1,4 @@
-/**
- *
- * @param {...string[]} prefIds
- * @return {Promise<Map<any, any>>}
- */
-export async function getPreferences(...prefIds) {
+export async function getPreferences(...prefIds: string[]): Promise<Map<any, any>> {
 	const output = new Map();
 	try {
 		const response = await chrome.runtime.sendMessage({
@@ -18,7 +13,7 @@ export async function getPreferences(...prefIds) {
 			}
 		} else {
 			// noinspection ExceptionCaughtLocallyJS
-			throw new Error(response, 'UNEXPECTED_RESPONSE');
+			throw new Error('UNEXPECTED_RESPONSE', response);
 		}
 	} catch (e) {
 		console.error(e);

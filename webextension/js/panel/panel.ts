@@ -3,7 +3,7 @@ import {getCurrentTab} from "../utils/getCurrentTab.js";
 import {port} from "./panel-port.js";
 
 document.addEventListener('click', e => {
-	const elm = e.target.closest('[role="button"]');
+	const elm = (e.target as HTMLElement|null)?.closest('[role="button"]');
 	if (!elm) return;
 
 	if (elm.classList.contains('disabled')) {
@@ -13,7 +13,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-	const elm = e.target.closest('#refreshUserStyles');
+	const elm = (e.target as HTMLElement|null)?.closest('#refreshUserStyles');
 	if (!elm) return;
 
 	chrome.runtime.sendMessage(chrome.runtime.id, {
@@ -25,11 +25,7 @@ document.addEventListener('click', async e => {
 		});
 });
 
-/**
- *
- * @param {string} url
- */
-function openProtocolAndClose(url) {
+function openProtocolAndClose(url:string) {
 	let closed = false;
 	const close = () => {
 		if (closed) return;
@@ -51,7 +47,7 @@ function openProtocolAndClose(url) {
 }
 
 document.addEventListener('click', e => {
-	const elm = e.target.closest('#openDelegatedMain,#settings');
+	const elm = (e.target as HTMLElement|null)?.closest<HTMLAnchorElement>('#openDelegatedMain,#settings');
 	if (!elm) return;
 
 	e.preventDefault();
@@ -67,5 +63,9 @@ port.onMessage.addListener(async function onMessage(message) {
 });
 
 const activeTab = await getCurrentTab();
-tabUserStyles.updateData(activeTab)
-	.catch(console.error);
+if (activeTab) {
+	tabUserStyles.updateData(activeTab)
+		.catch(console.error);
+} else {
+	console.error('[getCurrentTab]', activeTab);
+}

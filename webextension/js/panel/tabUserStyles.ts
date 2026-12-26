@@ -6,24 +6,45 @@ import {
 	_userStylesStoreKey,
 } from "../constants.js";
 import {ZPanelItem} from "./ZPanelItem.js";
+import type {ZMenuCommand, ZEntry} from "./ZPanelItem.js";
 import {matchesChromePattern} from "../matchesChromePattern.js";
 import {getCurrentTab} from "../utils/getCurrentTab.js";
 import {port} from "./panel-port.js";
+import type {UserScript, UserStyle} from "../variousFeatures/types.js";
 
 const idTabUserStyles = 'idTabUserStyles';
 
+/** A menu command as stored in the per-tab `menus` map, with its sort order. */
+type TabMenuEntry = ZMenuCommand & { order: number };
+
+/** Per-tab data stored under `_tabStylesStoreKey`, keyed by `tab.id.toString(36)`. */
+interface TabStylesData {
+	matchedStyles?: string[];
+	menus?: Record<string, TabMenuEntry>;
+	executedScripts?: string[];
+}
+
+/** Shape of one socket entry returned by the background `getSocketsData` message. */
+interface SocketData {
+	browserName: string;
+	tabData?: {
+		name?: string;
+		faviconUrl?: string;
+	};
+}
+
+export interface GetTabUserStylesResult {
+	userStyles: UserStyle[];
+	executedScripts: Set<string>;
+	userScripts: UserScript[];
+	menus: Record<string, TabMenuEntry>;
+}
+
 /**
- * @typedef {object} getTabUserStylesResult
- * @property {UserStyle[]} userStyles
- * @property {Set<string>} executedScripts
- * @property {UserScript[]} userScripts
+ * Collects the styles/scripts that match the given tab, merged with the
+ * session-persisted enabled states and the per-tab execution data.
  */
-/**
- *
- * @param {chrome.tabs.Tab} tab
- * @returns {Promise<getTabUserStylesResult>}
- */
-async function getTabUserStyles(tab) {
+async function getTabUserStyles(tab: chrome.tabs.Tab): Promise<GetTabUserStylesResult> {
 	const result = await chrome.storage.session.get([
 		_userStylesStoreKey,
 		_tabStylesStoreKey,
@@ -31,8 +52,8 @@ async function getTabUserStyles(tab) {
 		_userScriptsStoreKey,
 		_userScriptsStateStoreKey,
 	])
-		.catch(console.error);
-	if (!(_userStylesStoreKey in result) || !Array.isArray(result[_userStylesStoreKey])) {
+		.catch(console.error) as Record<string, any> | undefined;
+	if (!result || !(_userStylesStoreKey in result) || !Array.isArray(result[_userStylesStoreKey])) {
 		return {
 			userStyles: [],
 			executedScripts: new Set(),
@@ -41,43 +62,29 @@ async function getTabUserStyles(tab) {
 		};
 	}
 
-	const userStyles = result[_userStylesStoreKey],
-		userScripts = result[_userScriptsStoreKey]
-	;
+	const userStyles: UserStyle[] = result[_userStylesStoreKey];
+	const userScripts: UserScript[] = result[_userScriptsStoreKey];
 
-	/**
-	 *
-	 * @type {string[] | void}
-	 */
-	let matchedStyles = undefined;
-	/**
-	 *
-	 * @type {Set<string> | void}
-	 */
-	let executedScripts = undefined;
-	let menus = {};
+	let matchedStyles: string[] | undefined = undefined;
+	let executedScripts = new Set<string>();
+	let menus: Record<string, TabMenuEntry> = {};
 	try {
-		const tabData = result[_tabStylesStoreKey][tab.id.toString(36)];
+		const tabData: TabStylesData = result[_tabStylesStoreKey][tab.id!.toString(36)];
 		matchedStyles = tabData.matchedStyles;
-		menus = tabData.menus;
+		menus = tabData.menus ?? {};
 		executedScripts = new Set(tabData.executedScripts ?? []);
 	} catch (e) {
 		console.error(e);
 	}
-	/**
-	 *
-	 * @type {Dict<boolean> | void}
-	 */
-	let userStyleStates = undefined;
+
+	let userStyleStates: Record<string, boolean> | undefined = undefined;
 	try {
 		userStyleStates = result[_userStylesStateStoreKey];
 	} catch (e) {
 		console.error(e);
-	}	/**
-	 *
-	 * @type {Dict<boolean> | void}
-	 */
-	let userScriptStates = undefined;
+	}
+
+	let userScriptStates: Record<string, boolean> | undefined = undefined;
 	try {
 		userScriptStates = result[_userScriptsStateStoreKey];
 	} catch (e) {
@@ -89,7 +96,7 @@ async function getTabUserStyles(tab) {
 			if (userStyleStates !== undefined && userStyle.fileName in userStyleStates) {
 				userStyle.enabled = userStyleStates[userStyle.fileName];
 			}
-			return matchedStyles && matchedStyles.includes(userStyle.fileName);
+			return !!matchedStyles && matchedStyles.includes(userStyle.fileName);
 		}),
 		executedScripts,
 		userScripts: userScripts.filter(userScript => {
@@ -101,7 +108,7 @@ async function getTabUserStyles(tab) {
 			}
 
 			if (Array.isArray(userScript.match)) {
-				for (let match of userScript.match) {
+				for (const match of userScript.match) {
 					if (matchesChromePattern(tab.url, match)) {
 						matched = true;
 						break;
@@ -109,7 +116,7 @@ async function getTabUserStyles(tab) {
 				}
 			}
 			if (matched && Array.isArray(userScript.excludeMatches)) {
-				for (let match of userScript.excludeMatches) {
+				for (const match of userScript.excludeMatches) {
 					if (matchesChromePattern(tab.url, match)) {
 						matched = false;
 						break;
@@ -122,25 +129,19 @@ async function getTabUserStyles(tab) {
 	};
 }
 
-/**
- * @type {chrome.tabs.Tab|null}
- */
-let currentTab = null;
+let currentTab: chrome.tabs.Tab | null = null;
 
 /**
- *
- * @param {UserStyle|UserScript} userStyle
- * @param {getTabUserStylesResult} tabData
+ * Maps one user style/script to the entry shape consumed by `<z-panel-item>`.
  */
-function userScriptToRenderData(userStyle, tabData) {
-	let menuCommands = []
-	/**
-	 *
-	 * @type {boolean|undefined}
-	 */
-	let isScriptExecuted = undefined,
-		icon = undefined
-	;
+function userScriptToRenderData(
+	userStyle: UserStyle | UserScript,
+	tabData: GetTabUserStylesResult,
+): ZEntry {
+	let menuCommands: ZMenuCommand[] = [];
+	let isScriptExecuted: boolean | undefined = undefined;
+	let icon: string | undefined = undefined;
+
 	if ('script' in userStyle) {
 		menuCommands = Array.from(Object.values(tabData.menus))
 			.sort((a, b) => {
@@ -150,12 +151,13 @@ function userScriptToRenderData(userStyle, tabData) {
 		isScriptExecuted = tabData.executedScripts.has(userStyle.fileName);
 		icon = userStyle.icon;
 	}
+
 	return {
 		title: userStyle.name,
 		data: {
 			id: userStyle.fileName, // shouldn't find 2 identical file names
 			enabled: userStyle.enabled,
-			runAt: userStyle.runAt,
+			runAt: 'runAt' in userStyle ? userStyle.runAt : undefined,
 			icon,
 			fileName: userStyle.fileName,
 			tags: userStyle.tags,
@@ -163,22 +165,14 @@ function userScriptToRenderData(userStyle, tabData) {
 			isScriptExecuted,
 			isCss: 'css' in userStyle,
 			isScript: 'script' in userStyle,
-		},
+		} as ZEntry['data'],
 	};
 }
 
-/**
- *
- * @type {HTMLElement|null}
- */
-const $tabUserStyles = document.querySelector(`#${idTabUserStyles}`);
+// The element is part of the panel template.
+const $tabUserStyles = document.querySelector<HTMLElement>(`#${idTabUserStyles}`) as HTMLElement;
 
-/**
- *
- * @param {chrome.tabs.Tab} activeTab
- * @returns {Promise<void>}
- */
-export async function updateData(activeTab) {
+export async function updateData(activeTab: chrome.tabs.Tab): Promise<void> {
 	currentTab = activeTab;
 	const dataPromise = getTabUserStyles(activeTab);
 
@@ -189,19 +183,15 @@ export async function updateData(activeTab) {
 	}
 
 	try {
-		const socketsData = new Map(Object.entries(
+		const socketsData = new Map<string, SocketData>(Object.entries(
 			(await chrome.runtime.sendMessage(chrome.runtime.id, {
 				id: 'getSocketsData',
 				data: {},
 			})) ?? [],
-		));
+		) as [string, SocketData][]);
 
-		/**
-		 *
-		 * @type {ZMenuCommand[]}
-		 */
-		const menuCommands = [];
-		for (let [socketId, data] of socketsData) {
+		const menuCommands: ZMenuCommand[] = [];
+		for (const [socketId, data] of socketsData) {
 			menuCommands.push({
 				id: 'tabMover_' + socketId,
 				name: data.tabData?.name ?? data.browserName,
@@ -209,7 +199,7 @@ export async function updateData(activeTab) {
 				fileName: '_tabMover',
 				autoClose: true,
 				icon: data.tabData?.faviconUrl ?? 'web',
-			})
+			});
 		}
 
 		if (menuCommands.length > 0) {
@@ -237,17 +227,13 @@ export async function updateData(activeTab) {
 		return;
 	}
 
-	/**
-	 *
-	 * @type {(UserStyle|UserScript)[]}
-	 */
-	const tabDataList = [].concat(tabData.userStyles, tabData.userScripts)
+	const tabDataList: (UserStyle | UserScript)[] = [...tabData.userStyles, ...tabData.userScripts]
 		.sort((a, b) => {
 			if (a.enabled !== b.enabled) return b.enabled ? 1 : -1;
 			return a.index - b.index;
 		});
 
-	for (let userStyle of tabDataList.values()) {
+	for (const userStyle of tabDataList) {
 		$tabUserStyles.append(ZPanelItem.build(userScriptToRenderData(userStyle, tabData)));
 
 		if ('script' in userStyle && userStyle.enabled) {
@@ -259,7 +245,7 @@ export async function updateData(activeTab) {
 						tabId: activeTab.id,
 						eventName: `panelOpened`,
 						eventData: {},
-					}
+					},
 				}).catch(console.error);
 			} else if (userStyle.runAt === 'panel') {
 				await chrome.runtime.sendMessage(chrome.runtime.id, {
@@ -267,7 +253,7 @@ export async function updateData(activeTab) {
 					data: {
 						target: userStyle.fileName,
 						tabId: activeTab.id,
-					}
+					},
 				})
 					.then(result => {
 						console.log('[UserScript] ' + userStyle.fileName, result);
@@ -279,14 +265,16 @@ export async function updateData(activeTab) {
 }
 
 /**
- *
- * @param {(function(any[]): void)} func
- * @param {number} wait
- * @return {(function(any[][]): void)}
+ * Debounce `func` while keeping every argument list it was called with,
+ * delivering them as separate arguments to the trailing call.
  */
-function debounceWithArgumentPreserving(func, wait) {
-	let timeout, argsCalled = [];
-	return function(...args) {
+function debounceWithArgumentPreserving<Args extends any[]>(
+	func: (this: unknown, ...calls: Args[]) => void,
+	wait: number,
+): (...args: Args) => void {
+	let timeout: ReturnType<typeof setTimeout> | undefined;
+	const argsCalled: Args[] = [];
+	return function (this: unknown, ...args: Args): void {
 		clearTimeout(timeout);
 		argsCalled.push(args);
 		timeout = setTimeout(() => {
@@ -296,56 +284,59 @@ function debounceWithArgumentPreserving(func, wait) {
 	};
 }
 
-const onUserScriptUpdate = debounceWithArgumentPreserving(async function onUserScriptUpdate(...args) {
-	const tabData = await getTabUserStyles(currentTab),
-		userScriptIds = new Set();
-	for (let [userScriptId] of args) {
-		userScriptIds.add(userScriptId);
-		tabData.executedScripts.add(userScriptId);
+const onUserScriptUpdate = debounceWithArgumentPreserving<[string]>(async function onUserScriptUpdate(...args: [string][]) {
+	const tabData = await getTabUserStyles(currentTab!);
+	const userScriptIds = new Set<string>();
+	for (const [userScriptId] of args) {
+		userScriptIds.add(userScriptId[0]);
+		tabData.executedScripts.add(userScriptId[0]);
 	}
 
-	for (let userScriptId of userScriptIds) {
-		const targetUserScript = tabData.userScripts.find(userscript => {
-			return userscript.fileName === userScriptId
-		});
+	for (const userScriptId of userScriptIds) {
+		const targetUserScript = tabData.userScripts.find(userscript =>
+			userscript.fileName === userScriptId,
+		);
 
 		if (!targetUserScript) {
 			throw new Error(`[UserScript] ${userScriptId} not found`);
 		}
 
-		/**
-		 *
-		 * @type {ZPanelItem}
-		 */
-		const $target = $tabUserStyles.children.namedItem(`userScript-${targetUserScript.fileName}`);
+		const $target = $tabUserStyles.children.namedItem(
+			`userScript-${targetUserScript.fileName}`,
+		) as ZPanelItem | null;
 		if (!$target) {
 			console.error(`Item not found "userScript-${targetUserScript.fileName}"`);
+			continue;
 		}
 		$target.item = userScriptToRenderData(targetUserScript, tabData);
 	}
 }, 100);
 
-port.onMessage.addListener(async function onMessage(message) {
+port.onMessage.addListener(async function onMessage(message: unknown) {
 	if (!message || typeof message !== 'object') throw new Error('MESSAGE_SHOULD_BE_AN_OBJECT');
 
-	if (message.id !== 'main_has_userScriptUpdate') return;
+	const {id, data} = message as {
+		id?: string;
+		data?: { tabId?: number; userScriptId: string; reason: string };
+	};
 
-	const {data} = message;
-	if (!currentTab || data.tabId !== currentTab.id) return;
+	if (id !== 'main_has_userScriptUpdate') return;
+	if (!data || !currentTab || data.tabId !== currentTab.id) return;
 
 	console.log(`[UserScript] Updating ${data.userScriptId} with reason : ${data.reason}`);
 	onUserScriptUpdate(data.userScriptId);
 });
 
 document.addEventListener('click', function (ev) {
-	const element = ev.target.closest('[data-userscript-menu-command]');
+	if (!(ev.target instanceof Element)) return;
+	const element = ev.target.closest<HTMLElement>('[data-userscript-menu-command]');
 	if (!element) return;
 
 	ev.preventDefault();
 	ev.stopImmediatePropagation();
 
-	const target = element.dataset.target,
-		eventName = element.dataset.userscriptMenuCommand;
+	const target = element.dataset.target;
+	const eventName = element.dataset.userscriptMenuCommand;
 	if (!target || !eventName) return;
 
 	console.log(eventName, target, element.dataset.userscriptAutoClose !== undefined);
@@ -369,17 +360,18 @@ document.addEventListener('click', function (ev) {
 	}
 
 	(async () => {
-		let response = null;
 		try {
-			response = await userScriptSendEvent(eventName, target, {
+			const response = await userScriptSendEvent(eventName, target, {
 				shiftKey: ev.shiftKey,
 				altKey: ev.altKey,
 				ctrlKey: ev.ctrlKey,
 			});
 
 			if (response && Array.isArray(response.data)) {
-				for (let responseItem of response.data) {
-					for (const [key, data] of Object.entries(responseItem)) {
+				for (const responseItem of response.data) {
+					for (const [key, data] of Object.entries(
+						responseItem as Record<string, [Blob, { mimetype: string }]>,
+				)) {
 						switch (key) {
 							case 'setClipboard': {
 								const clipboardItem = new ClipboardItem({
@@ -389,14 +381,13 @@ document.addEventListener('click', function (ev) {
 								break;
 							}
 							default:
-								console.error(`userScriptSendEvent unexpected response ${JSON.stringify(response)}`)
+								console.error(`userScriptSendEvent unexpected response ${JSON.stringify(response)}`);
 								break;
 						}
 					}
 				}
 			} else {
-				// noinspection ExceptionCaughtLocallyJS
-				throw new Error('userScriptSendEvent unexpected response', JSON.stringify(response));
+				throw new Error(`userScriptSendEvent unexpected response ${JSON.stringify(response)}`);
 			}
 		} catch (e) {
 			console.error(e);
@@ -408,14 +399,13 @@ document.addEventListener('click', function (ev) {
 	})().catch(console.error);
 });
 
-/**
- *
- * @param {string} eventName
- * @param {string} target
- * @param { {shiftKey: boolean, altKey: boolean, ctrlKey: boolean } } eventData
- * @param {chrome.tabs.Tab} [tab]
- */
-async function userScriptSendEvent(eventName, target, eventData, tab) {
+/** Forwards a menu-command event from the panel to the tab's userscript. */
+async function userScriptSendEvent(
+	eventName: string,
+	target: string,
+	eventData: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean },
+	tab?: chrome.tabs.Tab,
+) {
 	if (!tab) tab = await getCurrentTab();
 	console.info('Sending to tab ', tab, 'the event', eventName, 'for ', target);
 
@@ -423,37 +413,34 @@ async function userScriptSendEvent(eventName, target, eventData, tab) {
 		id: 'user_script_panel_event',
 		data: {
 			target: target,
-			tabId: tab.id,
+			tabId: tab?.id,
 			eventName: `menuCommand-${eventName}`,
 			eventData,
-		}
+		},
 	});
 }
 
 /**
- *
- * @param {string} userScriptFileName
- * @param {boolean} newState
- * @return {Promise<Dict<boolean>>}
+ * Persists the enabled state of one style/script in the session store.
+ * The state store is picked from the file extension: `.ts`/`.js` → scripts.
  */
-async function setUserScriptStates(userScriptFileName, newState) {
-	const userStateStoreKey = /\.(?:ts|js)$/.test(userScriptFileName) ? _userScriptsStateStoreKey : _userStylesStateStoreKey,
-		result = (await chrome.storage.session.get(userStateStoreKey).catch(console.error)) ?? {};
+async function setUserScriptStates(userScriptFileName: string, newState: boolean): Promise<void> {
+	const userStateStoreKey = /\.(?:ts|js)$/.test(userScriptFileName)
+		? _userScriptsStateStoreKey
+		: _userStylesStateStoreKey;
 
-	/**
-	 *
-	 * @type {Dict<boolean>}
-	 */
-	const state = result[userStateStoreKey] ?? {};
+	const result = (await chrome.storage.session.get(userStateStoreKey).catch(console.error)) ?? {};
+	const state: Record<string, boolean> = result[userStateStoreKey] ?? {};
 	state[userScriptFileName] = newState;
 
 	await chrome.storage.session.set({
-		[userStateStoreKey]: state
+		[userStateStoreKey]: state,
 	});
 }
 
 document.addEventListener('change', function (ev) {
-	const element = ev.target.closest('input[type="checkbox"][name^="userStyle-"]');
+	if (!(ev.target instanceof Element)) return;
+	const element = ev.target.closest<HTMLInputElement>('input[type="checkbox"][name^="userStyle-"]');
 	if (!element) return;
 
 	setUserScriptStates(element.value, element.checked)
