@@ -9,6 +9,7 @@ z-toolbox_dev-*.zip
 *.crx
 tmp/
 firefox/
+**/*.js
 **/*.map
 scripts/**/*.js
 !webextension/lib/*.map
