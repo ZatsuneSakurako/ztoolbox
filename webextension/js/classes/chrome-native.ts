@@ -1,16 +1,16 @@
 import {getCurrentTab} from "../utils/getCurrentTab.js";
+// @ts-ignore
 import {io} from "../../lib/socket.io.esm.min.js";
 import {isServiceWorker} from "../utils/browserDetect.js";
-import {contentStyles, updateStyles} from "../variousFeatures/contentStyles.js";
+import {ContentStyles, contentStyles, updateStyles} from "../variousFeatures/contentStyles.js";
 import {_tabStylesStoreKey} from "../constants.js";
 import {getPanelPorts} from "../panelPort.js";
+import {UserStyleTabData} from "../variousFeatures/types.js";
 
+export type SocketMessage<T> = {error: false} & {result: T} | {error: true|string};
+export type ResponseCallback<T> = (response:SocketMessage<T>) => void;
 
-/**
- *
- * @type {string|null}
- */
-let chrome_native_token = null;
+let chrome_native_token: string|null = null;
 // noinspection JSUnusedGlobalSymbols
 const socket = io('ws://localhost:42080', {
 	reconnectionDelay: 2000,
@@ -60,7 +60,7 @@ async function init() {
 		console.error('[chrome-native]', 'Missing token !');
 	}
 	setInterval(() => {
-		socket.emit('ping', function (reply) {
+		socket.emit('ping', function (reply:any) {
 			if (reply.error || reply.result !== 'pong') {
 				console.error('[ping]', reply)
 			}
@@ -90,12 +90,12 @@ socket.on('connect', function () {
 	console.info('[ws open]', 'WEBSOCKET_OPENED: client connected to server');
 });
 
-socket.on('connect_error', function (err) {
+socket.on('connect_error', function (err:any) {
 	console.error('[ws error]', 'Socket encountered error: ' + err.message);
 });
 
 let isConnected = false;
-socket.on('ws open', function (err) {
+socket.on('ws open', function (err:any) {
 	console.log('[NativeMessaging]', 'ws open', err);
 
 	isConnected = true;
@@ -120,7 +120,7 @@ export function isNativeConnected() {
 	return isConnected;
 }
 
-socket.on('disconnect', function (reason, description) {
+socket.on('disconnect', function (reason:any, description:any) {
 	console.log('[NativeMessaging]', 'ws close', reason, description);
 
 	isConnected = true;
@@ -132,13 +132,13 @@ socket.on('disconnect', function (reason, description) {
 	}
 });
 
-socket.on('log', function (...args) {
+socket.on('log', function (...args:any[]) {
 	console.log('[NativeMessaging] log', ...args);
 });
 
 
 
-socket.on('ping', function (cb) {
+socket.on('ping', function (cb:ResponseCallback<'pong'>) {
 	cb({
 		error: false,
 		result: 'pong'
@@ -146,7 +146,7 @@ socket.on('ping', function (cb) {
 });
 
 
-socket.on('openUrl', (url, cb) => {
+socket.on('openUrl', (url:string, cb:ResponseCallback<boolean>) => {
 	if (!url) {
 		return;
 	}
@@ -159,19 +159,14 @@ socket.on('openUrl', (url, cb) => {
 			.catch(console.error)
 		;
 		cb({
-			error: !tab
+			error: false,
+			result: !tab,
 		});
 	})();
 });
 
-/**
- *
- * @param {string} socketId
- * @param {number} tabId
- * @param {string} url
- */
-export function openUrlNative(socketId, tabId, url) {
-	return socket.emit('openUrl', socketId, url, function (reply) {
+export function openUrlNative(socketId:string, tabId:number, url:string) {
+	return socket.emit('openUrl', socketId, url, function (reply: ResponseCallback<boolean>) {
 		if ('error' in reply && reply.error === false) {
 			console.log('[openUrlNative]', reply);
 			chrome.tabs.remove(tabId)
@@ -182,19 +177,19 @@ export function openUrlNative(socketId, tabId, url) {
 	});
 }
 
-socket.on('closeActiveUrl', async (url) => {
+socket.on('closeActiveUrl', async (url:string) => {
 	const activeTab = await getCurrentTab()
 		.catch(console.error)
 	;
-	console.log('[NativeMessaging]', 'closeActiveUrl type', activeTab.url);
-	if (url && activeTab.url === url) {
+	console.log('[NativeMessaging]', 'closeActiveUrl type', activeTab?.url);
+	if (url && activeTab?.url === url && activeTab.id !== undefined) {
 		await chrome.tabs.remove(activeTab.id)
 			.catch(console.error)
 		;
 	}
 });
 
-socket.on('onSettingUpdate', function (preference) {
+socket.on('onSettingUpdate', function (preference: { id: string, oldValue: any, newValue: any }) {
 	updateSyncAllowedPreferences(preference)
 		.catch(console.error);
 });
@@ -257,16 +252,16 @@ async function getBrowserName() {
 		}
 	}
 
-	/**
-	 * @type {chrome.bookmarks.BookmarkTreeNode}
-	 */
-	const firstBookmark = (await chrome.bookmarks.getTree()).at(0);
-	let browserName;
+	const firstBookmark: (chrome.bookmarks.BookmarkTreeNode & {
+		speeddial?: any
+		bookmarkbar?: any
+	}) | undefined = (await chrome.bookmarks.getTree()).at(0);
+	let browserName:string | undefined = undefined;
 	/**
 	 * Properties "speeddial" and "bookmarkbar" should only exist in Vivaldi
 	 */
 	// noinspection JSUnresolvedReference no types, vivaldi only
-	if (firstBookmark.speeddial !== undefined && firstBookmark.bookmarkbar !== undefined) {
+	if (firstBookmark?.speeddial !== undefined && firstBookmark?.bookmarkbar !== undefined) {
 		browserName = 'Vivaldi';
 	} else {
 		const firefox = navigator.userAgent.split(' ')
@@ -274,7 +269,7 @@ async function getBrowserName() {
 		;
 		if (firefox) {
 			browserName = firefox.replace('/', ' ')
-		} else {
+		} else if (navigator.userAgentData) {
 			const chrome = navigator.userAgentData.brands
 				.find(data => data.brand.toLowerCase() === 'chromium')
 			;
@@ -291,27 +286,32 @@ async function getBrowserName() {
 	return browserName;
 }
 
+async function blobToBase64(blob: Blob): Promise<string> {
+	const buffer = await blob.arrayBuffer();
+	const bytes = new Uint8Array(buffer);
+
+	// Build a binary string in chunks to avoid call stack limits on large files
+	const chunkSize = 0x8000;
+	let binary = "";
+	for (let i = 0; i < bytes.length; i += chunkSize) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+	}
+
+	return btoa(binary);
+}
+
 async function sendSocketData() {
-	let tabData = null;
+	let tabData:Exclude<IChromeExtensionData['tabData'], undefined|null> | null = null;
 	const activeTab = await getCurrentTab()
 		.catch(console.error)
 	;
-	if (activeTab) {
+	if (activeTab && activeTab.id !== undefined) {
 		try {
-			/**
-			 *
-			 * @type {ContentStyles}
-			 * @private
-			 */
-			const _contentStyles = await contentStyles;
-			/**
-			 *
-			 * @type {UserStyleTabData}
-			 */
-			const _tabData = _contentStyles.tabData[activeTab.id.toString(36)];
+			const _contentStyles: ContentStyles = await contentStyles;
+			const _tabData: UserStyleTabData = _contentStyles.tabData[activeTab.id.toString(36)];
 			if (_tabData && _tabData.customData && _tabData.customData.requestDetails) {
-				tabData = _tabData.customData.requestDetails;
-				tabData.pageRating = _tabData.customData.metaRating;
+				tabData = _tabData.customData.requestDetails as any;
+				if (tabData !== null) tabData.pageRating = _tabData.customData.metaRating as string[];
 			}
 		} catch (e) {
 			console.error(e);
@@ -336,52 +336,34 @@ async function sendSocketData() {
 			}
 		}
 
-		let ipMore = false;
+		let ipMore:string | false = false;
 		if (url && tabData && url.hostname !== tabData.ip) {
 			ipMore = url.hostname;
 			domain = undefined;
 		}
 
-		const reader = (blob) => {
-			return new Promise((resolve, reject) => {
-				const reader = new FileReader();
-				reader.onload = () => {
-					resolve(reader.result);
-				};
-				reader.onerror = reject;
-				reader.readAsDataURL(blob) ;
-			})
-		}
-
-		/**
-		 *
-		 * @type {string|null}
-		 */
-		let favicon = null;
+		let favicon: string|null = null;
 		if (activeTab.favIconUrl) {
 			try {
 				// Stop if not valid url
 				new URL(activeTab.favIconUrl);
 
-				/**
-				 * @type {Blob}
-				 */
-				const blob = (await (await fetch(activeTab.favIconUrl)).blob());
-				favicon = await reader(blob);
+				const blob: Blob = (await (await fetch(activeTab.favIconUrl)).blob());
+				favicon = await blobToBase64(blob);
 			} catch (e) {
 				console.error('[sendSocketData] favIconUrl : ' + JSON.stringify(activeTab.favIconUrl), e);
 			}
 		}
 
 		tabData = {
-			name: activeTab.title,
-			faviconUrl: favicon,
-			statusCode: tabData?.status,
+			name: activeTab.title ?? 'Untitled',
+			faviconUrl: favicon ?? undefined,
+			statusCode: tabData?.statusCode,
 			url: activeTab.url,
 			domain,
 			ip: tabData?.ip,
 			ipMore,
-			useBlur: tabData?.pageRatings.includes('mature') || tabData?.pageRatings.includes('RTA-5042-1996-1400-1577-RTA'),
+			useBlur: tabData?.pageRating?.includes('mature') || tabData?.pageRating?.includes('RTA-5042-1996-1400-1577-RTA'),
 		}
 	}
 
@@ -392,9 +374,26 @@ async function sendSocketData() {
 		tabData,
 	});
 }
+export interface IChromeExtensionData {
+	browserName: string
+	userAgent: string
+	extensionId: string
+	tabData?: {
+		name: string
+		faviconUrl?: string
+		statusCode?: number
 
-let socketsData = null;
-socket.on('onUpdateSocketsData', function (_socketsData) {
+		url?: string
+		domain?: string
+		ip?: string
+		ipMore?: string | false
+		pageRating?: string[]
+		useBlur?: boolean
+	} | null
+}
+
+let socketsData: Record<string, IChromeExtensionData> | null = null;
+socket.on('onUpdateSocketsData', function (_socketsData:Record<string, IChromeExtensionData>) {
 	console.info('[NativeMessaging] onUpdateSocketsData', _socketsData);
 	delete _socketsData[socket.id];
 	socketsData = _socketsData;
@@ -410,7 +409,7 @@ export function getSocketsData() {
 
 const timeout = 5000;
 
-async function ping() {
+export async function ping() {
 	try {
 		const {result} = await socket.timeout(timeout).emitWithAck('ping');
 		console.info('[NativeMessaging] ping :', result);
@@ -418,14 +417,8 @@ async function ping() {
 		console.error(e);
 	}
 }
-self.ping = ping;
 
-/**
- *
- * @param {string[]} ids
- * @return {Promise<Map<string, undefined|*>>}
- */
-async function getPreferences(ids) {
+async function getPreferences(ids:string[]): Promise<Map<string, undefined|any>> {
 	const {result} = await socket.timeout(timeout).emitWithAck('getPreferences', ids),
 		output = new Map()
 	;
@@ -450,7 +443,7 @@ async function getSyncAllowedPreferences() {
 		syncPreferences.set(id, value);
 	}
 }
-async function updateSyncAllowedPreferences(data) {
+async function updateSyncAllowedPreferences(data: any) {
 	if (!data.id) {
 		return;
 	}
@@ -473,12 +466,7 @@ async function updateSyncAllowedPreferences(data) {
 	}
 }
 
-/**
- *
- * @param {string} id
- * @return {*}
- */
-export function getPreference(id) {
+export function getPreference(id:string): any {
 	return syncPreferences.get(id);
 }
 

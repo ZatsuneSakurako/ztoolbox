@@ -1,98 +1,119 @@
 import {_userScriptsStateStoreKey, _userScriptsStoreKey} from "../constants.js";
-import {contentStyles} from "./contentStyles.js";
+import {ContentStyles, contentStyles} from "./contentStyles.js";
 import {getBasicNotificationOptions} from "./contentScripts/chrome-notification.js";
 import {errorToString} from "../utils/errorToString.js";
 import dateUtils from '../utils/dateUtils.js';
 import {getPanelPorts} from "../panelPort.js";
 import {slugify} from "../utils/slugify.js";
+import { UserScript } from "./types.js";
+
+export interface DownloadOpts {
+	url: string;
+	name: string;
+	saveAs?: boolean;
+	headers?: Record<string, string>;
+}
+
+export interface NotificationOpts {
+	text?: string;
+	title?: string;
+	image?: string;
+	onclick?: unknown;
+}
+
+export interface OpenInTabOpts {
+	active?: boolean;
+	insert?: number;
+	setParent?: boolean;
+	incognito?: boolean;
+	loadInBackground?: boolean;
+}
+
+export interface RegisterMenuCommand {
+	id?: number | string;
+	name?: string;
+	fileName?: string;
+	accessKey?: string;
+	autoClose?: boolean;
+	icon?: string;
+	iconOnly?: boolean;
+	title?: string;
+	order?: number;
+}
+
+/** Per-tab data stored in the content styles store. */
+export interface TabDataItem {
+	menus: Record<string, RegisterMenuCommand>;
+	customData: Record<string, object | null>;
+}
+
+export interface ContentStylesStore {
+	tabData: Record<string, TabDataItem>;
+}
 
 // noinspection JSUnusedGlobalSymbols,JSUnusedLocalSymbols
-const znmUserscriptApi = {
-	/**
-	 * @typedef {object} DownloadOpts
-	 * @property {string} url
-	 * @property {string} name
-	 * @property {boolean} [saveAs]
-	 * @property {Dict<string>} [headers]
-	 */
-	/**
-	 *
-	 * @param {string} fileName
-	 * @param {chrome.tabs.Tab} tab
-	 * @param {[string|DownloadOpts, string|undefined, boolean|undefined]} data
-	 * @returns {Promise<number>}
-	 */
-	async download(fileName, tab, data) {
-		let opts = {};
+export const znmUserscriptApi = {
+	async download(
+		fileName: string,
+		tab: chrome.tabs.Tab,
+		data: [string | DownloadOpts, string | undefined, boolean | undefined]
+	): Promise<number> {
+		let opts: Partial<DownloadOpts> & { url?: unknown; name?: unknown; saveAs?: unknown } = {};
 		if (Array.isArray(data)) {
 			const [optsOrUrl, name, saveAs] = data;
 			if (optsOrUrl && typeof optsOrUrl === "object") {
 				opts = optsOrUrl;
 			} else {
-				opts = {url: optsOrUrl, name, saveAs};
+				opts = { url: optsOrUrl, name, saveAs };
 			}
 		} else {
-			throw new Error('INVALID_ARGUMENTS')
+			throw new Error('INVALID_ARGUMENTS');
 		}
 		if (!opts.url || typeof opts.url !== 'string') throw new Error('INVALID URL');
 		if (opts.name !== undefined && typeof opts.name !== 'string') throw new Error('INVALID NAME');
 
 		return await chrome.downloads.download({
 			url: opts.url,
-			filename: opts.name,
+			filename: opts.name as string | undefined,
 			saveAs: opts.saveAs !== undefined ? !!opts.saveAs : undefined,
 		});
 	},
-	/**
-	 * @typedef {object} NotificationOpts
-	 * @property {string} [text]
-	 * @property {string} [title]
-	 * @property {string} [image]
-	 */
-	/**
-	 *
-	 * @param {string} fileName
-	 * @param {chrome.tabs.Tab} tab
-	 * @param {[string|NotificationOpts, string|undefined, string|undefined, any]} data
-	 * @returns {Promise<string>}
-	 */
-	async notification(fileName, tab, data) {
-		let opts = {};
+
+	async notification(
+		fileName: string,
+		tab: chrome.tabs.Tab,
+		data: [string | NotificationOpts, string | undefined, string | undefined, unknown?]
+	): Promise<string> {
+		let opts: NotificationOpts & { id?: string } = {};
 		if (Array.isArray(data)) {
-			if (data.length === 2 && typeof data.at(0) === 'object') {
+			if (data.length > 1 && typeof data.at(0) === 'object') {
 				throw new Error('UNSUPPORTED_ON_DONE_PARAMETER');
 			}
 			const [optsOrText, title, image, onclick] = data;
 			if (optsOrText && typeof optsOrText === "object") {
 				opts = optsOrText;
 			} else {
-				opts = {text: optsOrText, title, image, onclick};
+				opts = { text: optsOrText, title, image, onclick };
 			}
 		} else {
-			throw new Error('INVALID_ARGUMENTS')
+			throw new Error('INVALID_ARGUMENTS');
 		}
 		if (opts.text === undefined || typeof opts.text !== 'string') throw new Error('INVALID TEXT');
 		if (opts.title !== undefined && typeof opts.title !== 'string') throw new Error('INVALID TITLE');
 		if (opts.image !== undefined && typeof opts.image !== 'string') throw new Error('INVALID IMAGE');
 		if (opts.onclick !== undefined) throw new Error('UNSUPPORTED_ONCLICK_PARAMETER');
 
-		opts = getBasicNotificationOptions({
+		const basic = getBasicNotificationOptions({
 			title: opts.title ?? fileName,
-			"message": opts.text,
-			"iconUrl": opts.image,
+			message: opts.text,
+			iconUrl: opts.image,
 		});
-		const id = opts.id;
-		delete opts.id;
-		return await chrome.notifications.create(id, opts);
+		const id = basic.id;
+		// @ts-ignore
+		delete basic.id;
+		return await chrome.notifications.create(id ?? '', basic as chrome.notifications.NotificationOptions);
 	},
-	/**
-	 * @typedef {object} OpenInTabOpts
-	 * @property {boolean} [active]
-	 * @property {number} [insert]
-	 * @property {boolean} [setParent]
-	 * @property {boolean} [incognito]
-	 * @property {boolean} [loadInBackground]
-	 */
+
 	/**
 	 *
 	 * @param {string} fileName
@@ -100,21 +121,24 @@ const znmUserscriptApi = {
 	 * @param {[string, undefined | boolean | OpenInTabOpts ]} data
 	 * @returns {Promise<boolean>}
 	 */
-	async openInTab(fileName, tab, data) {
+	async openInTab(
+		fileName: string,
+		tab: chrome.tabs.Tab,
+		data: [string, undefined | boolean | OpenInTabOpts]
+	): Promise<boolean> {
 		/**
-		 *
-		 * @type { OpenInTabOpts & { url?: string } }
+		 * @type {OpenInTabOpts & { url?: string }}
 		 */
-		let opts = {};
+		let opts: OpenInTabOpts & { url?: string } = {};
 		if (Array.isArray(data)) {
 			const [url, loadInBackgroundOrOpts] = data;
 			if (typeof loadInBackgroundOrOpts === "object" && loadInBackgroundOrOpts) {
-				opts = {url, ...loadInBackgroundOrOpts};
+				opts = { url, ...loadInBackgroundOrOpts };
 			} else {
-				opts = {url, loadInBackgroundOrOpts};
+				opts = { url, loadInBackground: loadInBackgroundOrOpts as boolean | undefined };
 			}
 		} else {
-			throw new Error('INVALID_ARGUMENTS')
+			throw new Error('INVALID_ARGUMENTS');
 		}
 		if (opts.url === undefined || typeof opts.url !== 'string') throw new Error('INVALID URL');
 		if (opts.insert !== undefined && typeof opts.insert !== 'number') throw new Error('INVALID INSERT');
@@ -122,25 +146,13 @@ const znmUserscriptApi = {
 		if (opts.setParent !== undefined) throw new Error('UNSUPPORTED_SET_PARENT_PARAMETER');
 		// noinspection JSUnresolvedReference
 		if (opts.incognito !== undefined) throw new Error('UNSUPPORTED_INCOGNITO_PARAMETER');
-		return !!await chrome.tabs.create({
+		return !!(await chrome.tabs.create({
 			url: opts.url,
 			active: opts.loadInBackground !== undefined ? !opts.loadInBackground : undefined,
 			index: opts.insert !== undefined ? opts.insert : undefined,
-		});
+		}));
 	},
 
-	/**
-	 * @typedef {object} RegisterMenuCommand
-	 * @property {number|string} [id]
-	 * @property {string} [name]
-	 * @property {string} [fileName]
-	 * @property {string} [accessKey]
-	 * @property {boolean} [autoClose]
-	 * @property {string} [icon]
-	 * @property {boolean} [iconOnly]
-	 * @property {string} [title]
-	 * @property {number} [order]
-	 */
 	/**
 	 *
 	 * @param {string} fileName
@@ -148,14 +160,18 @@ const znmUserscriptApi = {
 	 * @param data
 	 * @returns {Promise<number|string>}
 	 */
-	async registerMenuCommand(fileName, tab, data) {
+	async registerMenuCommand(
+		fileName: string,
+		tab: chrome.tabs.Tab,
+		data: [string, (string | RegisterMenuCommand)?, RegisterMenuCommand?]
+	): Promise<number | string> {
 		const [name, _accessKeyOrOptions, _options] = data;
 		if (typeof name !== 'string') throw new Error('INVALID NAME');
 
 		/**
 		 * @type {RegisterMenuCommand}
 		 */
-		let options= {};
+		let options: RegisterMenuCommand = {};
 		if (typeof _accessKeyOrOptions === 'string') {
 			if (_options && typeof _options !== 'object') {
 				throw new Error('INVALID_OPTIONS');
@@ -173,17 +189,17 @@ const znmUserscriptApi = {
 		options.name = name;
 		options.fileName = fileName;
 
-		const _contentStyles = await contentStyles,
-			tabData = _contentStyles.tabData;
+		const _contentStyles = await contentStyles;
+		const tabData = _contentStyles.tabData;
 
-		const tabDataItem = tabData[tab.id.toString(36)];
+		const tabDataItem = tabData[tab.id!.toString(36)];
 		options.order = Object.keys(tabDataItem.menus).length;
-		tabDataItem.menus[options.id] = options;
+		tabDataItem.menus[options.id as string] = options;
 		_contentStyles.tabData = tabData;
 
 		setTimeout(() => {
 			const panelPorts = getPanelPorts();
-			for (let panelPort of panelPorts) {
+			for (const panelPort of panelPorts) {
 				panelPort.postMessage({
 					id: 'main_has_userScriptUpdate',
 					data: {
@@ -202,18 +218,24 @@ const znmUserscriptApi = {
 	 *
 	 * @param {string} fileName
 	 * @param {chrome.tabs.Tab} tab
-	 * @param { [string] } data
+	 * @param {[string]} data
 	 * @returns {Promise<void>}
 	 */
-	async unregisterMenuCommand(fileName, tab, data) {
-		if (!Array.isArray(data) || !['string', 'number'].includes(typeof data.at(0))) throw new Error(`INVALID MENU_COMMAND_ID ${JSON.stringify(data.at(0))}`);
+	async unregisterMenuCommand(
+		fileName: string,
+		tab: chrome.tabs.Tab,
+		data: Array<string | number>
+	): Promise<void> {
+		if (!Array.isArray(data) || !['string', 'number'].includes(typeof data.at(0))) {
+			throw new Error(`INVALID MENU_COMMAND_ID ${JSON.stringify(data.at(0))}`);
+		}
 		if (!tab) throw new Error('INVALID TAB');
 
-		const _contentStyles = await contentStyles,
-			tabData = _contentStyles.tabData;
+		const _contentStyles = await contentStyles;
+		const tabData = _contentStyles.tabData;
 
-		const tabDataItem = tabData[tab.id.toString(36)];
-		for (let menuId of data) {
+		const tabDataItem = tabData[tab.id!.toString(36)];
+		for (const menuId of data) {
 			console.dir('removing in ' + menuId);
 			delete tabDataItem.menus[menuId];
 		}
@@ -221,7 +243,7 @@ const znmUserscriptApi = {
 
 		setTimeout(() => {
 			const panelPorts = getPanelPorts();
-			for (let panelPort of panelPorts) {
+			for (const panelPort of panelPorts) {
 				panelPort.postMessage({
 					id: 'main_has_userScriptUpdate',
 					data: {
@@ -238,71 +260,80 @@ const znmUserscriptApi = {
 	 *
 	 * @param {string} fileName
 	 * @param {chrome.tabs.Tab} tab
-	 * @param { [string, object|null] } data
+	 * @param {[string, object|null]} data
 	 * @returns {Promise<void>}
 	 */
-	async setTabData(fileName, tab, [key, value]) {
-		const _contentStyles = await contentStyles,
-			tabData = _contentStyles.tabData;
+	async setTabData(
+		fileName: string,
+		tab: chrome.tabs.Tab,
+		[key, value]: [string, object | null]
+	): Promise<void> {
+		const _contentStyles = await contentStyles;
+		const tabData = _contentStyles.tabData;
 
-		if (!(tab.id.toString(36) in tabData)) {
+		if (!(tab.id!.toString(36) in tabData)) {
 			throw new Error(`Tab ${tab.id} not found in contentScripts tabData.`);
 		}
 		if (typeof key !== 'string') {
 			throw new Error('INVALID_KEY');
 		}
-		tabData[tab.id.toString(36)].customData[key] = value;
+		tabData[tab.id!.toString(36)].customData[key] = value;
 		_contentStyles.tabData = tabData;
 	},
+
 	/**
 	 *
 	 * @param {string} fileName
 	 * @param {chrome.tabs.Tab} tab
-	 * @param { [string] } data
+	 * @param {[string]} data
 	 * @returns {Promise<object|null>}
 	 */
-	async getTabData(fileName, tab, [key]) {
-		const _contentStyles = await contentStyles,
-			tabData = _contentStyles.tabData;
+	async getTabData(
+		fileName: string,
+		tab: chrome.tabs.Tab,
+		[key]: [string]
+	): Promise<object | null> {
+		const _contentStyles = await contentStyles;
+		const tabData = _contentStyles.tabData;
 		if (typeof key !== 'string') {
 			throw new Error('INVALID_KEY');
 		}
-		return tabData[tab.id.toString(36)].customData[key] ?? null;
+		return tabData[tab.id!.toString(36)].customData[key] ?? null;
 	},
 
-	async injectVariable(fileName, tab, [variableName, data]) {
+	async injectVariable(
+		fileName: string,
+		tab: chrome.tabs.Tab,
+		[variableName, data]: [string, unknown]
+	): Promise<chrome.scripting.InjectionResult[]> {
+		// @ts-ignore
 		return await chrome.scripting.executeScript({
 			target: {
-				tabId: tab.id,
+				tabId: tab.id!,
 				allFrames: false
 			},
-			func: function setVariable(variableName, data) {
+			// @ts-ignore
+			func: function setVariable(variableName: string, data: string): void {
 				// /!\ /!\ MAIN WORLD mode /!\ /!\
 				if (variableName in window) {
 					throw new Error('VARIABLE_ALREADY_EXISTS');
 				}
-				window[variableName] = JSON.parse(data);
+				(window as unknown as Record<string, unknown>)[variableName] = JSON.parse(data);
 				// /!\ /!\ MAIN WORLD mode /!\ /!\
 			},
 			args: [variableName, JSON.stringify(data)],
-			"world": "MAIN",
+			world: "MAIN",
 		});
 	},
 };
 
 
 
-/**
- *
- * @param {any} message
- * @param {chrome.runtime.MessageSender} sender
- * @param {(response?: any) => void} sendResponse
- */
-function onUserScriptMessage(message, sender, sendResponse) {
+function onUserScriptMessage(message:any, sender:chrome.runtime.MessageSender | null, sendResponse: (response?:any) => void) {
 	// CRITICAL: Return true to keep the channel open for async responses in Firefox
 	const keepAlive = true;
 
-	if (sender.id !== chrome.runtime.id) {
+	if (sender?.id !== chrome.runtime.id) {
 		sendResponse(null);
 		return keepAlive;
 	}
@@ -314,15 +345,16 @@ function onUserScriptMessage(message, sender, sendResponse) {
 		return keepAlive;
 	}
 
-	const success = (response) => {
+	const success = (response:any) => {
 		sendResponse({ isError: false, response });
 	};
-	const error = (error) => {
+	const error = (error:any) => {
 		sendResponse({ isError: true, response: errorToString(error) });
 	};
 
 	if (message.type in znmUserscriptApi) {
 		try {
+			// @ts-ignore
 			const result = znmUserscriptApi[message.type](message.context.fileName, sender.tab, message.data, message.context);
 			if (result instanceof Promise) {
 				result
@@ -341,6 +373,7 @@ function onUserScriptMessage(message, sender, sendResponse) {
 
 	try {
 		if (message.type in console) {
+			// @ts-ignore
 			console[message.type](`[UserScript] ${message.type} from ${message.context.fileName} :`, ...message.data);
 			success(true);
 			return keepAlive;
@@ -357,28 +390,26 @@ function onUserScriptMessage(message, sender, sendResponse) {
 	return keepAlive;
 }
 
-function userScriptApiLoader(context, dateUtils, slugify) {
+function userScriptApiLoader(context:any, dateUtils:any, slugify:any) {
 	chrome.runtime.sendMessage({ type: 'user_script_executed', userScriptsId: context.fileName }).catch(console.error);
 
 
 	/**
 	 * Firefox does not support chrome.runtime.onMessage
-	 * @type {chrome.runtime.Port|null}
 	 * @private
 	 */
-	let _port = null;
+	let _port: chrome.runtime.Port | {error:any} |null = null;
 	let useRuntimeMessage = true;
-	/**
-	 *
-	 * @return {chrome.runtime.Port}
-	 */
-	const getPort = () => {
-		if (!_port || _port.error) {
+
+	const getPort = (): chrome.runtime.Port => {
+		if (_port && 'error' in _port) throw _port.error;
+		if (!_port) {
+			// @ts-ignore
 			_port = chrome.runtime.connect({
 				name: `user_script_port_${context.fileName}-${crypto.randomUUID()}`,
 			});
 			_port.onMessage.addListener((message) => {
-				onMessage(message, null);
+				onMessage(message, null, () => undefined);
 			});
 			_port.onDisconnect.addListener(() => {
 				_port = null;
@@ -386,10 +417,10 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 		}
 		return _port;
 	};
-	const call = async function userScriptApiCall() {
+	const call = async function userScriptApiCall(this:any, ..._args: any[]) {
 		const [callName, ...args] = arguments;
 
-		const messageData = {
+		const messageData: { messageId?: string, type: any; context: any; data: any[] } = {
 			type: callName,
 			context: context,
 			data: args,
@@ -403,7 +434,7 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 				const port = getPort(),
 					messageId = messageData.messageId = crypto.randomUUID();
 
-				const handler = (result) => {
+				const handler = (result:any) => {
 					if (result.messageId === messageId) {
 						port.onMessage.removeListener(handler);
 						resolve(result);
@@ -429,11 +460,8 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 		return result.response;
 	}
 
-	/**
-	 *
-	 * @type {Dict<((eventName: string) => void)[]>}
-	 */
-	const listeners = {};
+	type listener = (eventName: string, ...args:any[]) => any;
+	const listeners: Record<string, listener[]> = {};
 	if (chrome.runtime.onMessage) {
 		chrome.runtime.onMessage.addListener(onMessage);
 	} else {
@@ -444,44 +472,36 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 			console.error(e);
 		}
 	}
-	/**
-	 *
-	 * @param {any} request
-	 * @param {chrome.runtime.MessageSender} sender
-	 * @param {function(data:any): void} sendResponse
-	 */
-	function onMessage(request, sender, sendResponse) {
-		if ((sender !== null && sender.id !== chrome.runtime.id) || request.type !== 'userScriptEvent') return;
-		if (!(request.eventName in listeners) || request.target !== context.fileName) return;
 
-		const output = [];
+	function onMessage(request:any, sender: chrome.runtime.MessageSender | null, sendResponse:(data:any) => void): boolean {
+		if ((sender !== null && sender.id !== chrome.runtime.id) || request.type !== 'userScriptEvent') return false;
+		if (!(request.eventName in listeners) || request.target !== context.fileName) return false;
+
+		const output:any[] = [];
 		for (const listener of listeners[request.eventName]) {
 			if (typeof listener !== 'function') continue;
 			if (request.data === undefined) {
-				listener();
+				listener(request.eventName);
 				continue;
 			}
-			const arrData = Array.isArray(request.data) ? request.data : [request.data];
-			output.push(listener(...(arrData ?? [])));
+			const arrData: [string, ...any] = Array.isArray(request.data) ? request.data : [request.data];
+			output.push(listener(...arrData));
 		}
 
 		if (typeof sendResponse === 'function') {
 			sendResponse(output);
 		}
+		return false;
 	}
 
-	/**
-	 *
-	 * @type {ProxyHandler}
-	 */
-	const readOnlyProxy = {
-		set(target, property) {
+	const readOnlyProxy: any = {
+		set(target:any, property:string) {
 			throw new Error(`Cannot modify property ${property} of the target object (READ_ONLY)`);
 		},
-		defineProperty(target, property) {
+		defineProperty(target:any, property:string) {
 			throw new Error(`Cannot define property ${property} of the target object (READ_ONLY)`);
 		},
-		deleteProperty: (target, property) => {
+		deleteProperty: (target:any, property:string) => {
 			throw new Error(`Cannot delete property ${property} of the target object (READ_ONLY)`);
 		},
 		preventExtensions: ()=> true,
@@ -492,19 +512,19 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 		...context,
 		date: dateUtils,
 		slugify: slugify,
-		on(eventName, listener) {
+		on(eventName:string, listener:listener) {
 			if (!(eventName in listeners)) {
 				listeners[eventName] = [];
 			}
 			listeners[eventName].push(listener);
 		},
-		listeners(eventName) {
+		listeners(eventName:string) {
 			if (!(eventName in listeners)) {
 				return Object.freeze([]);
 			}
 			return Object.freeze(Array.from(listeners[eventName]));
 		},
-		off(eventName, listener) {
+		off(eventName:string, listener:listener) {
 			if (!(eventName in listeners)) return;
 
 			if (listener === undefined) {
@@ -537,13 +557,7 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 			znmApi.off(`menuCommand-${menu_command_id}`);
 			return call.call(this, 'unregisterMenuCommand', menu_command_id, ...args);
 		},
-		/**
-		 *
-		 * @param {string} css
-		 * @param {boolean=true} [useAdoptedStyle]
-		 * @return {CSSStyleSheet|HTMLStyleElement|null}
-		 */
-		addStyle(css, useAdoptedStyle = true) {
+		addStyle(css:string, useAdoptedStyle:boolean = true): CSSStyleSheet|HTMLStyleElement|null {
 			try {
 				if (!useAdoptedStyle) {
 					const styleSheet = document.createElement('style');
@@ -562,7 +576,7 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 			}
 		},
 	}, {
-		get(target, key) {
+		get(this:any, target, key) {
 			const compatibilityKeys = /^(GM_|TM_)/;
 			if (typeof key === 'string' && !(key in target) && compatibilityKeys.test(key)) {
 				// Compatibility for Tampermonkey
@@ -570,6 +584,7 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 			}
 			if (key in target) return target[key];
 			return function () {
+				// @ts-ignore TODO
 				return call.call(this, key, ...arguments);
 			}
 		},
@@ -580,39 +595,13 @@ function userScriptApiLoader(context, dateUtils, slugify) {
 
 
 
-/**
- *
- * @typedef {object} UserScript
- * @property {number} index
- * @property {string} name
- * @property {string} fileName
- * @property { {baseId: string, ext: string} } [splitFilename]
- * @property {boolean} enabled
- * @property {string} [icon]
- * @property {string[]} tags
- * @property {string} script
- * @property {chrome.userScripts.RunAt|'panel'} [runAt]
- * @property {string[]} [grant]
- * @property {string[]} [match]
- * @property {string[]} [excludeMatches]
- * @property {string} [allFrames]
- * @property {chrome.userScripts.ExecutionWorld} [sandbox]
- */
 class ContentScripts {
-	/**
-	 * @type {UserScript[] | null}
-	 */
-	#userScripts= null;
-	/**
-	 * @type {Dict<boolean> | null}
-	 */
-	#userScriptsStates= null;
-
+	#userScripts: UserScript[] | null= null;
+	#userScriptsStates: Record<string, boolean> | null= null;
 	/**
 	 * Map<tabId base36, Port>
-	 * @type {Map<string, chrome.runtime.Port>}
 	 */
-	#ports=new Map();
+	#ports=new Map<string, chrome.runtime.Port>();
 
 	/**
 	 * @private
@@ -622,10 +611,15 @@ class ContentScripts {
 			this.#onStorageChange(changes, areaName);
 		});
 		chrome.runtime.onUserScriptMessage?.addListener((message, sender, sendResponse) => {
-			if (sender.id !== chrome.runtime.id) return;
+			if (sender.tab?.id === undefined || sender.id !== chrome.runtime.id) return;
 
 			if (message && typeof message === 'object' && message.type === 'user_script_executed') {
 				try {
+					if (!this.#contentStyle) {
+						// noinspection ExceptionCaughtLocallyJS
+						throw new Error('#CONTENT_STYLE_FIELD_NOT_LOADED');
+					}
+
 					const tabData = this.#contentStyle.tabData,
 						currentTabData = tabData[sender.tab.id.toString(36)];
 
@@ -658,10 +652,12 @@ class ContentScripts {
 		 * This handles messages sent via the Port instead of chrome.runtime.sendMessage directly
 		 */
 		chrome.runtime.onUserScriptConnect?.addListener((port) => {
-			if (!port.sender.tab) {
+			if (!port.sender?.tab) {
 				port.disconnect();
 				return;
 			}
+
+			if (port.sender.tab.id === undefined) return;
 
 			const oldPort = this.#ports.get(port.sender.tab.id.toString(36));
 			if (oldPort) {
@@ -670,6 +666,7 @@ class ContentScripts {
 			}
 			this.#ports.set(port.sender.tab.id.toString(36), port);
 			port.onDisconnect.addListener((port) => {
+				if (port.sender?.tab?.id === undefined) return;
 				this.#ports.delete(port.sender.tab.id.toString(36));
 			});
 			port.onMessage.addListener(async (message) => {
@@ -678,25 +675,25 @@ class ContentScripts {
 					return;
 				}
 
-				onUserScriptMessage(message, port.sender, function sendResponse(data) {
+				onUserScriptMessage(message, port.sender ?? null, function sendResponse(data) {
 					data.messageId = message.messageId;
 					port.postMessage(data);
 				});
 			});
 		});
 		chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-			if (!message || typeof message !== 'object' || sender.id !== chrome.runtime.id) return;
+			if (!message || typeof message !== 'object' || sender.id !== chrome.runtime.id) return false;
 
 			// CRITICAL: Ensure we return true for async operations
 			const keepAlive = true;
 
-			const wrapPromise = (promise) => {
+			const wrapPromise = function wrapPromise<T>(promise: Promise<T>) {
 				promise.then(result => {
-					sendResponse({ error: false, data: result });
+					sendResponse({error: false, data: result});
 				})
 					.catch(e => {
 						console.error(e);
-						sendResponse({ error: true });
+						sendResponse({error: true});
 					})
 			}
 			if (message.id === 'userscript_manual_execute') {
@@ -704,7 +701,7 @@ class ContentScripts {
 					sendResponse({ error: 'TAB_ID_MISSING' });
 					return keepAlive;
 				}
-				const userScript = this.#userScripts.find(userScript => userScript.fileName === message.data.target);
+				const userScript = this.#userScripts?.find(userScript => userScript.fileName === message.data.target);
 				if (!userScript) {
 					sendResponse({ error: 'USERSCRIPT_NOT_FOUND' });
 					return keepAlive;
@@ -740,6 +737,7 @@ class ContentScripts {
 					return keepAlive;
 				}
 			}
+			return false;
 		});
 		chrome.webNavigation.onBeforeNavigate.addListener(async function (details) {
 			// Exclude iframes
@@ -771,14 +769,8 @@ class ContentScripts {
 	}
 
 	// noinspection SpellCheckingInspection
-	/**
-	 * @type {ContentScripts}
-	 */
-	static #instance;
-	/**
-	 @type {ContentStyles}
-	 */
-	#contentStyle;
+	static #instance:ContentScripts;
+	#contentStyle:ContentStyles|null = null;
 	/**
 	 * @return {ContentScripts}
 	 */
@@ -799,7 +791,7 @@ class ContentScripts {
 		if (!this.#userScriptsStates) {
 			const result = await chrome.storage.session.get(_userScriptsStateStoreKey)
 				.catch(console.error);
-			if (!(_userScriptsStateStoreKey in result)) {
+			if (result && !(_userScriptsStateStoreKey in result) ) {
 				this.#userScriptsStates = {};
 			} else {
 				if (!result || typeof result !== 'object') throw new Error('userScripts must be an object');
@@ -823,33 +815,21 @@ class ContentScripts {
 		})
 			.catch(console.error);
 	}
-	/**
-	 *
-	 * @returns {UserScript[]}
-	 */
-	get userScripts()  {
+
+	get userScripts(): UserScript[]  {
 		if (!this.#userScripts) {
 			throw new Error('USER_SCRIPT_NOT_LOADED');
 		}
 		return this.#userScripts;
 	}
-
-	/**
-	 *
-	 * @param {Dict<boolean>} newValue
-	 */
-	set userScriptStates(newValue)  {
+	set userScriptStates(newValue: Record<string, boolean>)  {
 		this.#userScriptsStates = newValue;
 		chrome.storage.session.set({
 			[_userScriptsStateStoreKey]: newValue,
 		})
 			.catch(console.error);
 	}
-	/**
-	 *
-	 * @return {Dict<boolean>}
-	 */
-	get userScriptStates()  {
+	get userScriptStates(): Record<string, boolean>  {
 		if (!this.#userScriptsStates) {
 			throw new Error('USER_SCRIPTS_STATES_NOT_LOADED');
 		}
@@ -858,12 +838,7 @@ class ContentScripts {
 
 
 
-	/**
-	 *
-	 * @param {Dict<chrome.storage.StorageChange>} changes
-	 * @param {chrome.storage.AreaName} areaName
-	 */
-	#onStorageChange(changes, areaName) {
+	#onStorageChange(changes: Record<string, chrome.storage.StorageChange>, areaName:string) {
 		if (areaName !== 'session') return;
 
 		if (_userScriptsStoreKey in changes) {
@@ -880,12 +855,7 @@ class ContentScripts {
 		}
 	}
 
-	/**
-	 *
-	 * @param {UserScript} userScript
-	 * @return {chrome.userScripts.RegisteredUserScript}
-	 */
-	#userScriptToRegistrationOptions(userScript) {
+	#userScriptToRegistrationOptions(userScript:UserScript): chrome.userScripts.RegisteredUserScript {
 		const uniqSuffix = self.crypto.randomUUID().replaceAll('-', '');
 		const context = {
 			fileName: userScript.fileName,
@@ -908,13 +878,9 @@ class ContentScripts {
 	${dateUtils.parse.toString()},
 	${dateUtils.format.toString()},
 }`;
-		/**
-		 *
-		 * @type {chrome.userScripts.RegisteredUserScript}
-		 */
-		const registrationUserScript = {
+		const registrationUserScript: chrome.userScripts.RegisteredUserScript = {
 			id: userScript.fileName,
-			runAt: userScript.runAt? userScript.runAt.replace(/-/g, '_') : undefined,
+			runAt: userScript.runAt? userScript.runAt.replace(/-/g, '_') as any : undefined, // TODO check runAt value
 			js: [
 				{ code: `'use strict';const znmApi_${uniqSuffix} = ${userScriptApiLoader.toString()}(${JSON.stringify(context)}, ${dateUtilsString}, ${slugify.toString()});\n(function(znmApi, unsafeWindow, window${additionalParams}){ ${userScript.script} }).call(znmApi_${uniqSuffix}, znmApi_${uniqSuffix}, window, undefined${additionalValues});` },
 			],
@@ -935,14 +901,9 @@ class ContentScripts {
 		return registrationUserScript;
 	}
 
-	/**
-	 *
-	 * @param {UserScript} userScript
-	 * @param {string} tabId
-	 * @returns {Promise<any[]>}
-	 */
-	async #manuallyExecute(userScript, tabId) {
+	async #manuallyExecute(userScript: UserScript, tabId:number): Promise<any[]> {
 		const registrationOptions = this.#userScriptToRegistrationOptions(userScript);
+		if (registrationOptions.js === undefined) throw new Error('USERSCRIPT_HAS_NO_JS');
 		return await chrome.userScripts.execute({
 			injectImmediately: true,
 			target: {
@@ -1004,11 +965,7 @@ class ContentScripts {
 			.catch(console.error);
 
 
-		/**
-		 *
-		 * @type {Set<string>}
-		 */
-		const removedUserScriptIds = new Set();
+		const removedUserScriptIds = new Set<string>();
 		for (let userScriptId of currentUserScripts) {
 			if (!userScriptIds.has(userScriptId)) {
 				removedUserScriptIds.add(userScriptId);

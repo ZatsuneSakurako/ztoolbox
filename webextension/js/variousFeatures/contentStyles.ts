@@ -2,150 +2,113 @@ import {getUserscripts} from "../classes/chrome-native.js";
 import {_tabStylesStoreKey, _userStylesStateStoreKey, _userStylesStoreKey, webRequestFilter,} from "../constants.js";
 import {contentScripts} from "./contentScripts.js";
 import {errorToString} from "../utils/errorToString.js";
+import {UserScript, UserStyle, UserStyleTabData} from "./types.js";
 
+type chromeOnCommittedDetails = Parameters<Parameters<typeof chrome.webNavigation.onCommitted.addListener>[0]>[0];
 
-/**
- *
- * @typedef {object} UserStyle
- * @property { {domain: string|string[], regex?: string, startWith?: string, endWith?: string} } url
- * @property {number} index
- * @property {string} name
- * @property {string} fileName
- * @property { {baseId: string, ext: string} } [splitFilename]
- * @property {boolean} enabled
- * @property {string[]} tags
- * @property {boolean} [allFrames]
- * @property {'user'|'author'|'adoptedCss'} [injectAs]
- * @property {string} css
- */
-/**
- *
- * @typedef {object} UserStyleTabData
- * @property {string[]} executedScripts
- * @property {string[]} matchedStyles
- * @property {string[]} injectedStyles
- * @property {string[]} injectedFromTabStyles
- * @property {Dict<RegisterMenuCommand>} menus
- * @property {Dict<any>} customData
- *
- */
-class ContentStyles {
-	/**
-	 * @type {UserStyle[] | null}
-	 */
-	#userStyles= null;
-	/**
-	 * @type {Dict<boolean> | null}
-	 */
-	#userStyleStates= null;
-	/**
-	 * @type {Dict<UserStyleTabData> | null}
-	 */
-	#tabData= null;
+type StoredRequestDetails = {
+	method: string;
+	status: number;
+	timeStamp: number;
+	ip?: string;
+	responseHeaders?: { name: string; value?: string }[];
+};
 
-	/**
-	 * @private
-	 */
-	constructor() {
+const supportedInjectAs = ['user', 'author', 'adoptedCss'];
+
+async function getSessionValue<T>(key: string): Promise<T | undefined> {
+	const stored = await chrome.storage.session.get(key)
+		.catch(console.error);
+	if (!stored || !(key in stored)) return undefined;
+	return stored[key] as T | undefined;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null;
+}
+
+export class ContentStyles {
+	#userStyles: UserStyle[] | null = null;
+	#userStyleStates: Record<string, boolean> | null = null;
+	#tabData: Record<string, UserStyleTabData> | null = null;
+
+	private constructor() {
 		chrome.storage.onChanged.addListener((changes, areaName) => {
 			this.#onStorageChange(changes, areaName);
 		});
 	}
 
-	// noinspection SpellCheckingInspection
-	/**
-	 * @type {ContentStyles}
-	 */
-	static #instance;
-	/**
-	 * @return {ContentStyles}
-	 */
-	static get instance() {
-		return this.#instance;
+	static #instance: ContentStyles;
+
+	static get instance(): ContentStyles {
+		return ContentStyles.#instance;
 	}
-	/**
-	 *
-	 * @returns {Promise<ContentStyles>}
-	 */
-	static async load() {
-		this.#instance = new ContentStyles();
-		await this.#instance.load();
-		return this.#instance;
+
+	static async load(): Promise<ContentStyles> {
+		const instance = new ContentStyles();
+		ContentStyles.#instance = instance;
+		await instance.load();
+		return instance;
 	}
-	async load() {
+
+	async load(): Promise<void> {
 		if (!this.#userStyles) {
-			const result = await chrome.storage.session.get(_userStylesStoreKey)
-				.catch(console.error);
-			if (!(_userStylesStoreKey in result)) {
+			const stored = await getSessionValue<unknown>(_userStylesStoreKey);
+			if (stored === undefined) {
 				this.#userStyles = [];
+			} else if (!Array.isArray(stored)) {
+				throw new Error('userStyles must be an array');
 			} else {
-				if (!Array.isArray(result[_userStylesStoreKey])) {
-					throw new Error('userStyles must be an array');
-				}
-				this.#userStyles = result[_userStylesStoreKey];
+				this.#userStyles = stored as UserStyle[];
 			}
 		}
 
 		if (!this.#userStyleStates) {
-			const result = await chrome.storage.session.get(_userStylesStateStoreKey)
-				.catch(console.error);
-			if (!(_userStylesStateStoreKey in result)) {
+			const stored = await getSessionValue<unknown>(_userStylesStateStoreKey);
+			if (stored === undefined) {
 				this.#userStyleStates = {};
+			} else if (!isPlainObject(stored)) {
+				throw new Error('userStyleStates must be an object');
 			} else {
-				if (!result || typeof result !== 'object') throw new Error('userStyles must be an object');
-				this.#userStyleStates = result[_userStylesStateStoreKey];
+				this.#userStyleStates = stored as Record<string, boolean>;
 			}
-
 		}
 
 		if (!this.#tabData) {
-			const result = await chrome.storage.session.get(_tabStylesStoreKey)
-				.catch(console.error);
-			if (!(_tabStylesStoreKey in result)) {
+			const stored = await getSessionValue<unknown>(_tabStylesStoreKey);
+			if (stored === undefined) {
 				this.#tabData = {};
+			} else if (!isPlainObject(stored)) {
+				throw new Error('tabData must be an object');
 			} else {
-				if (!result || typeof result !== 'object') throw new Error('tabData must be an object');
-				this.#tabData = result[_tabStylesStoreKey];
+				this.#tabData = stored as Record<string, UserStyleTabData>;
 			}
 		}
 	}
 
-
-
-	/**
-	 *
-	 * @param {Dict<chrome.storage.StorageChange>} changes
-	 * @param {chrome.storage.AreaName} areaName
-	 */
-	#onStorageChange(changes, areaName) {
+	#onStorageChange(changes: Record<string, chrome.storage.StorageChange>, areaName: string): void {
 		if (areaName !== 'session') return;
 
 		if (_userStylesStoreKey in changes) {
-			const oldValue = changes[_userStylesStoreKey].oldValue,
-				newValue = changes[_userStylesStoreKey].newValue;
+			const oldValue = changes[_userStylesStoreKey].oldValue as UserStyle[] | undefined;
+			const newValue = changes[_userStylesStoreKey].newValue as UserStyle[] | undefined;
 
 			(async () => {
 				await updateTabStyles(oldValue, true)
 					.catch(console.error);
-				this.#userStyles = newValue;
+				this.#userStyles = newValue ?? [];
 				await updateTabStyles(newValue);
 			})()
-				.catch(console.error)
+				.catch(console.error);
 		} else if (_userStylesStateStoreKey in changes) {
-			this.#userStyleStates = changes[_userStylesStateStoreKey].newValue;
+			this.#userStyleStates = changes[_userStylesStateStoreKey].newValue as Record<string, boolean>;
 
 			updateTabStyles(this.#userStyles)
 				.catch(console.error);
 		}
 	}
 
-
-
-	/**
-	 *
-	 * @param {UserStyle[]} newValue
-	 */
-	set userStyles(newValue)  {
+	set userStyles(newValue: UserStyle[]) {
 		if (!Array.isArray(newValue)) throw new Error('ARRAY_VALUE_EXPECTED');
 		this.#userStyles = newValue;
 		chrome.storage.session.set({
@@ -153,65 +116,45 @@ class ContentStyles {
 		})
 			.catch(console.error);
 	}
-	/**
-	 *
-	 * @returns {UserStyle[]}
-	 */
-	get userStyles()  {
+
+	get userStyles(): UserStyle[] {
 		if (!this.#userStyles) {
 			throw new Error('USER_STYLES_NOT_LOADED');
 		}
 		return this.#userStyles;
 	}
 
-	/**
-	 *
-	 * @param {Dict<boolean>} newValue
-	 */
-	set userStyleStates(newValue)  {
+	set userStyleStates(newValue: Record<string, boolean>) {
 		this.#userStyleStates = newValue;
 		chrome.storage.session.set({
 			[_userStylesStateStoreKey]: newValue,
 		})
 			.catch(console.error);
 	}
-	/**
-	 *
-	 * @return {Dict<boolean>}
-	 */
-	get userStyleStates()  {
+
+	get userStyleStates(): Record<string, boolean> {
 		if (!this.#userStyleStates) {
 			throw new Error('USER_STYLES_STATES_NOT_LOADED');
 		}
 		return this.#userStyleStates;
 	}
 
-	/**
-	 *
-	 * @param {Dict<UserStyleTabData>} newValue
-	 */
-	set tabData(newValue)  {
+	set tabData(newValue: Record<string, UserStyleTabData>) {
 		this.#tabData = newValue;
 		chrome.storage.session.set({
 			[_tabStylesStoreKey]: newValue,
 		})
 			.catch(console.error);
 	}
-	/**
-	 *
-	 * @return {Dict<UserStyleTabData>}
-	 */
-	get tabData()  {
+
+	get tabData(): Record<string, UserStyleTabData> {
 		if (!this.#tabData) {
 			throw new Error('TAB_DATA_NOT_LOADED');
 		}
 		return this.#tabData;
 	}
-	/**
-	 *
-	 * @returns {UserStyleTabData}
-	 */
-	get tabNewData() {
+
+	get tabNewData(): UserStyleTabData {
 		return {
 			injectedStyles: [],
 			injectedFromTabStyles: [],
@@ -219,97 +162,71 @@ class ContentStyles {
 			matchedStyles: [],
 			menus: {},
 			customData: {},
-		}
+		};
 	}
 }
 
-/**
- *
- * @type {ContentStyles|Promise<ContentStyles>}
- */
-export let contentStyles = ContentStyles.load();
+export let contentStyles: ContentStyles | Promise<ContentStyles> = ContentStyles.load();
 
-/**
- *
- * @param {UserStyle} userStyle
- * @param {chrome.tabs.Tab} tab
- * @return chrome.scripting.CSSInjection
- */
-function userStyleInjectOpts(userStyle, tab) {
+function userStyleInjectOpts(userStyle: UserStyle, tabId: number): chrome.scripting.CSSInjection {
 	return {
 		css: userStyle.css,
 		origin: (userStyle.injectAs ?? '').toLowerCase() === 'user' ? 'USER' : 'AUTHOR',
 		target: {
-			tabId: tab.id,
+			tabId,
 			allFrames: userStyle.allFrames ?? false,
 		}
 	};
 }
 
-/**
- *
- * @param {chrome.tabs.Tab} tab
- * @param {chrome.tabs.TabChangeInfo|chrome.webNavigation.WebNavigationParentedCallbackDetails|undefined} details
- * @param {boolean} forceRemove
- */
-async function onTabUrl(tab, details, forceRemove) {
+async function onTabUrl(tab: chrome.tabs.Tab, details: chromeOnCommittedDetails | undefined, forceRemove: boolean): Promise<void> {
 	// Exclude iframes & special "tabs"
-	if (!!details && (details.frameId !== 0 || details.tabId < 0)) return;
+	if (details && (details.frameId !== 0 || details.tabId < 0)) return;
+
+	const tabId = tab.id;
+	if (tabId === undefined) return;
 
 	contentStyles = await contentStyles;
 
-	let url = details?.url ?? tab.url;
-	let domain = null;
-	try {
-		/**
-		 * If tab is reloaded, url will be undefined so fetching it
-		 */
-		domain = new URL(url).hostname;
-	} catch (_) {
+	const pageUrl: string | null = details?.url ?? tab.url ?? null;
+	let host: string | null = null;
+	if (pageUrl !== null) {
+		try {
+			host = new URL(pageUrl).hostname;
+		} catch {
+			// about:blank and other non-parseable URLs have no host to match on
+		}
 	}
-	if (!domain) {
-		console.error(`Could not parse domain url "${url}"`);
+	if (!host || pageUrl === null) {
+		console.error(`Could not parse domain url "${pageUrl}"`);
 		return;
 	}
 
-
-	const data = {};
-	for (let userStyle of contentStyles.userStyles) {
-		for (const domain of Array.isArray(userStyle.url.domain) ? userStyle.url.domain : [userStyle.url.domain]) {
-			const userStyleList = data[domain] ?? [];
+	const stylesByDomain: Record<string, UserStyle[]> = {};
+	for (const userStyle of contentStyles.userStyles) {
+		for (const styleDomain of Array.isArray(userStyle.url.domain) ? userStyle.url.domain : [userStyle.url.domain]) {
+			const userStyleList = stylesByDomain[styleDomain] ?? [];
 			userStyleList.push(userStyle);
-			data[domain] = userStyleList;
+			stylesByDomain[styleDomain] = userStyleList;
 		}
 	}
 
-	/**
-	 *
-	 * @type {Set<UserStyle>}
-	 */
-	const matchedStyles = new Set((data[domain] ?? []).concat(data['*'] ?? []));
+	const matchedStyles = new Set<UserStyle>([
+		...(stylesByDomain[host] ?? []),
+		...(stylesByDomain['*'] ?? []),
+	]);
 
-	/**
-	 *
-	 * @type {Set<string>}
-	 */
-	const neededStyles = new Set();
-	const tabData = contentStyles.tabData,
-		currentTabData = tabData[tab.id.toString(36)] ?? contentStyles.tabNewData
-	tabData[tab.id.toString(36)] = currentTabData;
+	const neededStyles = new Set<string>();
+	const tabData = contentStyles.tabData;
+	const tabKey = tabId.toString(36);
+	const currentTabData = tabData[tabKey] ?? contentStyles.tabNewData;
+	tabData[tabKey] = currentTabData;
 
-	/**
-	 *
-	 * @type { { fileName: string, css?: string }[] }
-	 */
-	const injectFromTab = [];
+	const injectFromTab: { fileName: string; css?: string }[] = [];
 
-	/**
-	 * Clear old matched styles
-	 * @type {string[]}
-	 */
 	currentTabData.matchedStyles = [];
 	for (const matchedStyle of matchedStyles) {
-		if (matchedStyle.injectAs !== undefined && !['user', 'author', 'adoptedCss'].includes(matchedStyle.injectAs)) {
+		if (matchedStyle.injectAs !== undefined && !supportedInjectAs.includes(matchedStyle.injectAs)) {
 			console.error('Unsupported "injectAs" from ' + matchedStyle.fileName);
 			continue;
 		}
@@ -317,17 +234,17 @@ async function onTabUrl(tab, details, forceRemove) {
 			console.error('Unsupported allFrames with adoptedCss from ' + matchedStyle.fileName);
 			continue;
 		}
-		const userStyleOpts = userStyleInjectOpts(matchedStyle, tab);
+		const injectOpts = userStyleInjectOpts(matchedStyle, tabId);
 
 		let doMatch = true;
 		if (!forceRemove && doMatch && matchedStyle.url.startWith !== undefined) {
-			if (!url.startsWith(matchedStyle.url.startWith)) doMatch = false;
+			if (!pageUrl.startsWith(matchedStyle.url.startWith)) doMatch = false;
 		}
 		if (!forceRemove && doMatch && matchedStyle.url.endWith !== undefined) {
-			if (!url.endsWith(matchedStyle.url.endWith)) doMatch = false;
+			if (!pageUrl.endsWith(matchedStyle.url.endWith)) doMatch = false;
 		}
 		if (!forceRemove && doMatch && matchedStyle.url.regex !== undefined) {
-			if (!new RegExp(matchedStyle.url.regex).test(url)) doMatch = false;
+			if (!new RegExp(matchedStyle.url.regex).test(pageUrl)) doMatch = false;
 		}
 
 		if (doMatch && !currentTabData.matchedStyles.includes(matchedStyle.fileName)) {
@@ -347,7 +264,7 @@ async function onTabUrl(tab, details, forceRemove) {
 						css: undefined,
 					});
 				} else {
-					chrome.scripting.removeCSS(userStyleOpts)
+					chrome.scripting.removeCSS(injectOpts)
 						.catch(console.error);
 				}
 				delete currentTabData.injectedStyles[cssIndex];
@@ -363,7 +280,7 @@ async function onTabUrl(tab, details, forceRemove) {
 					css: matchedStyle.css,
 				});
 			} else {
-				chrome.scripting.insertCSS(userStyleOpts)
+				chrome.scripting.insertCSS(injectOpts)
 					.catch(console.error);
 			}
 			currentTabData.injectedStyles.push(matchedStyle.fileName);
@@ -388,55 +305,51 @@ async function onTabUrl(tab, details, forceRemove) {
 					css: undefined,
 				});
 			} else {
-				const userStyleOpts = userStyleInjectOpts(userStyle, tab);
+				const userStyleOpts = userStyleInjectOpts(userStyle, tabId);
 				chrome.scripting.removeCSS(userStyleOpts)
-						.catch(console.error)
-				;
+					.catch(console.error);
 			}
 			delete currentTabData.injectedStyles[i];
 		}
 	}
 
-
 	const action = async () => {
-		let result = await chrome.tabs.sendMessage(tab.id, {
+		let result = await chrome.tabs.sendMessage(tabId, {
 			id: 'updateInjectedStyles',
 			data: injectFromTab,
 		});
 		let isError = false;
 		if (result === undefined) {
-			console.warn(`[UserScript] Style from tab ${tab.id} : no reply`);
+			console.warn(`[UserScript] Style from tab ${tabId} : no reply`);
 			return null;
 		} else if (result && typeof result === 'object' && 'isError' in result) {
 			isError = result.isError;
 			result = result.response;
 		}
-		console[isError ? 'error' : 'log'](`[UserScript] Style from tab ${tab.id}`, result);
+		console[isError ? 'error' : 'log'](`[UserScript] Style from tab ${tabId}`, result);
 		return result;
 	};
-	const wait = (ms) => {
+	const wait = (ms = 0): Promise<void> => {
 		return new Promise(resolve => setTimeout(resolve, ms));
-	}
+	};
+
 	if (injectFromTab.length) {
 		let noReply = false;
 		try {
 			// In case script already injected, post message directly
-			let result = null;
-			for (const index of [1,2,3]) { // 3 tries
+			let result: unknown = null;
+			for (const attempt of [1, 2, 3]) { // 3 tries
 				result = await action();
 				if (result !== null) {
 					break;
 				}
-				/**
-				 * wait before next try
-				 */
 				await wait();
 			}
 			if (result === null) {
 				noReply = true;
 			}
 		} catch (e) {
-			if (/Could not establish connection/i.test(e.toString().toLowerCase())) {
+			if (/Could not establish connection/i.test((e as any).toString().toLowerCase())) {
 				noReply = true;
 			} else {
 				console.error(e);
@@ -446,15 +359,15 @@ async function onTabUrl(tab, details, forceRemove) {
 			try {
 				// Inject script and post message
 				const result = await chrome.scripting.executeScript({
-					files: [ '/js/variousFeatures/contentScripts/injectStyles.js' ],
+					files: ['/js/variousFeatures/contentScripts/injectStyles.js'],
 					injectImmediately: true,
-					target: { tabId: tab.id, allFrames: false },
+					target: { tabId, allFrames: false },
 				});
 				const receivedResponse = result.some(item => !!item.result);
 				if (receivedResponse) {
 					await action();
 				} else {
-					console.error('[UserScript] Style from tab ' + tab.id, result);
+					console.error('[UserScript] Style from tab ' + tabId, result);
 				}
 			} catch (e) {
 				console.error(e);
@@ -462,13 +375,12 @@ async function onTabUrl(tab, details, forceRemove) {
 		}
 	}
 
-
-	currentTabData.injectedStyles = currentTabData.injectedStyles.filter(function(value) {
-		return value !== undefined;
-	});
-	tabData[tab.id.toString(36)] = currentTabData;
+	currentTabData.injectedStyles = currentTabData.injectedStyles
+		.filter((value): value is string => value !== undefined);
+	tabData[tabKey] = currentTabData;
 	contentStyles.tabData = tabData;
 }
+
 chrome.webNavigation.onCommitted.addListener(function (details) {
 	// Exclude iframes & special "tabs"
 	if (details.frameId !== 0 || details.tabId < 0) return;
@@ -483,25 +395,25 @@ chrome.webNavigation.onCommitted.addListener(function (details) {
 		.catch(console.error);
 });
 
-async function onWebRequestEvent(details) {
+async function onWebRequestEvent(details: chrome.webRequest.OnHeadersReceivedDetails | chrome.webRequest.OnCompletedDetails): Promise<void> {
 	// Exclude iframes & special "tabs"
 	if (details.frameId !== 0 || details.tabId < 0) return;
 
-	const _contentStyles = await contentStyles,
-		tabDatas = _contentStyles.tabData,
-		tabData = tabDatas[details.tabId.toString(36)];
+	const _contentStyles = await contentStyles;
+	const tabDatas = _contentStyles.tabData;
+	const tabData = tabDatas[details.tabId.toString(36)];
 	if (!tabData || !tabData.customData) return;
 
-	const requestDetails = tabData.customData.requestDetails ?? {
+	const requestDetails: StoredRequestDetails = (tabData.customData.requestDetails as any) ?? {
 		method: details.method,
 		status: details.statusCode,
 		timeStamp: details.timeStamp,
 	};
-	if (details.ip !== undefined) {
+	if ('ip' in details && details.ip !== undefined) {
 		requestDetails.ip = details.ip;
 	}
 	if (details.responseHeaders) {
-		requestDetails.responseHeaders = details.responseHeaders.map(header => {
+		requestDetails.responseHeaders = (details.responseHeaders as any[]).map(header => {
 			return {
 				name: header.name,
 				value: header.value,
@@ -511,12 +423,13 @@ async function onWebRequestEvent(details) {
 	tabData.customData.requestDetails = requestDetails;
 	_contentStyles.tabData = tabDatas;
 }
-chrome.webRequest.onHeadersReceived.addListener(onWebRequestEvent, webRequestFilter, ['responseHeaders']);
-chrome.webRequest.onCompleted.addListener(onWebRequestEvent, webRequestFilter);
 
-
-
-
+chrome.webRequest.onHeadersReceived.addListener((details) => {
+	onWebRequestEvent.call(this, details);
+}, webRequestFilter, ['responseHeaders']);
+chrome.webRequest.onCompleted.addListener((details) => {
+	onWebRequestEvent.call(this, details);
+}, webRequestFilter);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	if (!message || typeof message !== 'object' || sender.id !== chrome.runtime.id) return;
@@ -529,16 +442,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 			.catch(error => {
 				sendResponse({ isError: true, response: errorToString(error) });
 			});
+		return true;
 	}
+
+	return;
 });
 
-/**
- *
- * @param {UserStyle[]} userStyles
- * @param {boolean} forceRemove
- * @returns {Promise<void>}
- */
-async function updateTabStyles(userStyles, forceRemove=false) {
+async function updateTabStyles(userStyles: UserStyle[] | null | undefined, forceRemove = false): Promise<void> {
 	if (!userStyles || !userStyles.length) {
 		console.warn('Empty UserStyle list');
 		return;
@@ -549,45 +459,81 @@ async function updateTabStyles(userStyles, forceRemove=false) {
 	})
 		.catch(console.error);
 
-	for (let tab of tabs ?? []) {
+	for (const tab of tabs ?? []) {
 		onTabUrl(tab, undefined, forceRemove)
 			.catch(console.error);
 	}
 }
 
-
-/**
- *
- * @param {string} path
- * @return {string}
- */
-function normalizeSlashes(path) {
+function normalizeSlashes(path: string): string {
 	return path.split(/[/\\]/).join('/');
 }
 
-/**
- *
- * @param {string} path
- * @return { {basename?: string, dirname: string} }
- */
-function splitDirnameAndBasename(path) {
+function splitDirnameAndBasename(path: string): { basename: string; dirname: string } {
 	const parts = path.split('/');
-	const basename = parts.pop();
+	const basename = parts.pop() ?? '';
 	return {
 		basename,
 		dirname: parts.join('/'),
 	};
 }
 
-export async function updateStyles() {
-	const userscripts = (await getUserscripts())
-		.map(userscript => {
+type UserScriptMeta = {
+	index?: string;
+	disabled?: boolean;
+	startWith?: string;
+	endWith?: string;
+	regex?: string;
+	domain?: string | string[];
+	allFrames?: boolean;
+	injectAs?: UserStyle['injectAs'];
+	icon?: string;
+	sandbox?: chrome.userScripts.ExecutionWorld;
+	'run-at'?: UserScript['runAt'];
+};
+
+type RawUserScript = {
+	fileName: string;
+	name?: string;
+	ext: string;
+	content: string;
+	tags: string[];
+	domains?: string[];
+	grant?: string[];
+	match?: string[];
+	excludeMatches?: string[];
+	meta: UserScriptMeta;
+	dirname?: string;
+	sortName?: string;
+	tmpIndex?: number;
+};
+
+type UserScriptData = {
+	grant?: string[];
+	match?: string[];
+	excludeMatches?: string[];
+	index: number;
+	name: string;
+	fileName: string;
+	splitFilename?: UserStyle['splitFilename'];
+	enabled: boolean;
+	icon?: string;
+	tags: string[];
+	script: string;
+	allFrames?: boolean;
+	sandbox?: chrome.userScripts.ExecutionWorld;
+	runAt?: UserScript['runAt'];
+};
+
+export async function updateStyles(): Promise<void> {
+	const userscripts: RawUserScript[] = (await getUserscripts())
+		.map((userscript: RawUserScript) => {
 			// Make sure to only have / as path separator
 			userscript.fileName = normalizeSlashes(userscript.fileName);
 			const {dirname, basename} = splitDirnameAndBasename(userscript.fileName);
 			userscript.dirname = dirname;
 
-			const newPath = [];
+			const newPath: string[] = [];
 			if (userscript.dirname) newPath.push(userscript.dirname);
 			newPath.push(userscript.name ?? basename);
 
@@ -595,7 +541,7 @@ export async function updateStyles() {
 			return userscript;
 		});
 
-	const grouped = new Map();
+	const grouped = new Map<string, RawUserScript[]>();
 	for (const userscript of userscripts) {
 		const tag = userscript.tags.at(0) ?? '_none',
 			groupList = grouped.get(tag) ?? [];
@@ -603,7 +549,6 @@ export async function updateStyles() {
 		grouped.set(tag, groupList);
 	}
 	console.debug('[UserScript]', 'updateStyles', Object.fromEntries(grouped.entries()));
-
 
 	/**
 	 * Items not in folder first,
@@ -613,21 +558,20 @@ export async function updateStyles() {
 		const aInFolder = a.fileName.includes('/'),
 			bInFolder = b.fileName.includes('/');
 		if (aInFolder !== bInFolder) return aInFolder ? 1 : -1;
-		return a.sortName.localeCompare(b.sortName);
+		return a.sortName!.localeCompare(b.sortName!);
 	});
 	/**
 	 * Save current sorting position
 	 */
 	userscripts.forEach((userscript, index) => {
 		userscript.tmpIndex = index;
-		return userscript;
 	});
 	/**
 	 * Move item that have an index in meta (meta.index starts with 0)
 	 */
 	userscripts.sort((a, b) => {
-		const aIndex = a.meta.index !== undefined ? parseInt(a.meta.index) : a.tmpIndex,
-			bIndex = b.meta.index !== undefined ? parseInt(b.meta.index) : b.tmpIndex;
+		const aIndex = a.meta.index !== undefined ? parseInt(a.meta.index) : a.tmpIndex ?? 0,
+			bIndex = b.meta.index !== undefined ? parseInt(b.meta.index) : b.tmpIndex ?? 0;
 		if (aIndex === bIndex && a.meta.index !== b.meta.index) {
 			if (a.meta.index !== undefined) return -1;
 			if (b.meta.index !== undefined) return -1;
@@ -639,34 +583,26 @@ export async function updateStyles() {
 	 */
 	userscripts.forEach(userscript => {
 		delete userscript.tmpIndex;
-		return userscript;
 	});
 
-
-	/**
-	 *
-	 * @type {UserStyle[]}
-	 */
-	const newUserStyles = [];
-	/**
-	 *
-	 * @type {UserScript[]}
-	 */
-	const newUserScripts = [];
-	for (let [index, userscript] of userscripts.entries()) {
+	const newUserStyles: UserStyle[] = [],
+		newUserScripts: UserScriptData[] = [];
+	for (const [index, userscript] of userscripts.entries()) {
 		const result = /^(?<baseId>.*)\.user\.(?<ext>\w+)$/.exec(userscript.fileName);
+		const splitFilename = result?.groups as UserStyle['splitFilename'] | undefined;
 		if (userscript.ext === 'css') {
 			newUserStyles.push({
 				url: {
-					domain: userscript.domains ?? userscript.meta.domain,
+					// A style without a domain matches nothing; an empty list says that explicitly.
+					domain: userscript.domains ?? userscript.meta.domain ?? [],
 					startWith: userscript.meta.startWith,
 					endWith: userscript.meta.endWith,
 					regex: userscript.meta.regex,
 				},
 				index,
-				name: userscript.name,
+				name: userscript.name ?? '',
 				fileName: userscript.fileName,
-				splitFilename: result?.groups,
+				splitFilename,
 				enabled: !userscript.meta.disabled,
 				tags: userscript.tags,
 				css: userscript.content,
@@ -679,10 +615,10 @@ export async function updateStyles() {
 				match: userscript.match,
 				excludeMatches: userscript.excludeMatches,
 				index,
-				name: userscript.name,
+				name: userscript.name ?? '',
 				fileName: userscript.fileName,
-				splitFilename: result?.groups,
-				enabled: userscript.meta['run-at'] !== 'manual' && !userscript.meta.disabled,
+				splitFilename,
+				enabled: !userscript.meta.disabled,
 				icon: userscript.meta.icon,
 				tags: userscript.tags,
 				script: userscript.content,
