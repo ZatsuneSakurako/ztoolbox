@@ -9,7 +9,9 @@ z-toolbox_dev-*.zip
 *.crx
 tmp/
 firefox/
-webextension/templates/*.js
+**/*.map
+scripts/**/*.js
+!webextension/lib/*.map
 TODO.md
 node_modules
 

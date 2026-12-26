@@ -13,6 +13,7 @@
 		"@types/node": "^26.6.12",
 		"@types/socket.io-client": "^3.0.0",
 		"chai": "^6.2.1",
+		"chrome-types": "^0.1.471",
 		"dotenv": "^17.2.3",
 		"fallow": "^3.43.0",
 		"mocha": "^11.7.5",

@@ -6,13 +6,13 @@
 		"esModuleInterop": true,
 		"experimentalDecorators": false,
 		"forceConsistentCasingInFileNames": true,
-		"allowImportingTsExtensions": true,
 		"newLine": "LF",
 		"module": "nodenext",
 		"moduleResolution": "node16",
 		"pretty": true,
 		"resolveJsonModule": true,
 		"types": [
+			"chrome-types",
 			"node"
 		],
 		"noImplicitAny": true,
@@ -24,6 +24,7 @@
 		"rootDir": "."
 	},
 	"include": [
+		"./scripts/**/*.ts",
 		"./webextension/**/*.ts",
 	],
 	"exclude": [

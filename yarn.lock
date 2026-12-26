@@ -1061,6 +1061,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"chrome-types@npm:^0.1.471":
+  version: 0.1.471
+  resolution: "chrome-types@npm:0.1.471"
+  checksum: 10/08b6a6f680c64bd84fa019b1a309b03ce9fb3e18d87cd36a99c508c2fa8eed8ad7b84debc7c989573983c7d53d6c71c8be33c99df482659bdd84b6b541e21cbc
+  languageName: node
+  linkType: hard
+
 "cli-boxes@npm:^3.0.0":
   version: 3.0.0
   resolution: "cli-boxes@npm:3.0.0"
@@ -4577,6 +4584,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     "@types/socket.io-client": "npm:^3.0.0"
     chai: "npm:^6.2.1"
+    chrome-types: "npm:^0.1.471"
     dotenv: "npm:^17.2.3"
     fallow: "npm:^3.43.0"
     material-symbols: "npm:^0.40.2"
