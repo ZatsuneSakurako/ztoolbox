@@ -24,6 +24,7 @@
 		"web-ext-types": "^3.2.1"
 	},
 	"scripts": {
+		"build": "tsc",
 		"postinstall": "./scripts/installDependencies.sh",
 		"release:dev": "node scripts/release-dev.ts",
 		"test": "./scripts/test.sh"

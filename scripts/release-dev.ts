@@ -1,10 +1,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+// @ts-ignore
 import webExt from "web-ext";
 import {exec as _exec} from "child_process";
 import "dotenv/config";
 import {error, info, success, warning} from "./common/custom-console.ts";
-import {projectRootDir as pwd} from "./projectRootDir.js";
+import {projectRootDir as pwd} from "./projectRootDir.ts";
 
 const pJson = JSON.parse(fs.readFileSync(pwd + '/package.json', {encoding: 'utf-8'})),
 	echo = console.log
@@ -12,12 +13,7 @@ const pJson = JSON.parse(fs.readFileSync(pwd + '/package.json', {encoding: 'utf-
 
 
 
-/**
- *
- * @param {string} cmd
- * @return {Promise<string>}
- */
-function exec(cmd) {
+function exec(cmd:string): Promise<string> {
 	return new Promise((resolve, reject)=>{
 		// noinspection JSUnusedLocalSymbols
 		_exec(cmd, (err, stdout, stderr) => {
@@ -30,11 +26,7 @@ function exec(cmd) {
 	})
 }
 
-/**
- *
- * @param {string} msg
- */
-function throwException(msg) {
+function throwException(msg:string) {
 	console.trace();
 	error(msg);
 	process.exit(1);
@@ -45,7 +37,7 @@ function throwException(msg) {
  * @param {Promise} promise
  * @return {Promise<*>}
  */
-function errorHandler(promise) {
+function errorHandler<T>(promise:Promise<T>): Promise<T> {
 	promise.catch(throwException);
 	return promise;
 }
@@ -68,7 +60,11 @@ async function init() {
 	 * @type { { skipDefaultZip: boolean, readonly manifestOverrides?: function(manifestJson: object, pJson:Readonly<object>): object, readonly publishRelease?: function(firefoxReleaseFilePath:string, manifestJson:object): Promise<void> } }
 	 */
 	let localRelease = undefined;
-	if (fs.existsSync(`${import.meta.dirname}/release-dev.loc.js`)) {
+	if (fs.existsSync(`${import.meta.dirname}/release-dev.loc.ts`)) {
+		// @ts-ignore
+		localRelease = await import("./release-dev.loc.ts");
+	} else if (fs.existsSync(`${import.meta.dirname}/release-dev.loc.js`)) {
+		// @ts-ignore
 		localRelease = await import("./release-dev.loc.js");
 	}
 
@@ -89,11 +85,11 @@ async function init() {
 	fs.mkdirSync(tmpPath);
 
 	echo("Copying into tmp folder");
-	await errorHandler(exec("cd " + pwd + " && cp -rt tmp ./webextension/_locales ./webextension/assets ./webextension/js ./webextension/lib ./webextension/templates ./webextension/*.html ./webextension/icon*.png ./webextension/LICENSE ./webextension/manifest.json"));
+	await errorHandler(exec("cd " + pwd + " && cp -rt tmp ./webextension/_locales ./webextension/assets ./webextension/js ./webextension/lib ./webextension/*.html ./webextension/icon*.png ./webextension/LICENSE ./webextension/manifest.json"));
 
 
 
-	const ignoredFiles = [];
+	const ignoredFiles: string[] = [];
 	try {
 		const packageJson = (await import('../package.json', {
 			with: {
@@ -196,11 +192,8 @@ async function init() {
 		await localRelease.publishRelease(path.normalize(`${pwd}/${firefoxReleaseFilePath}`), manifestJson);
 	} else if (!!process.env.FIREFOX_API_KEY && !!process.env.FIREFOX_API_SECRET) {
 		info('Firefox signing...');
-		/**
-		 *
-		 * @type { {success: boolean, id: string, downloadedFiles: string[]} }
-		 */
-		const firefoxSignResult = await errorHandler(webExt.cmd.sign({
+
+		const firefoxSignResult: {success: boolean, id: string, downloadedFiles: string[]} = await errorHandler(webExt.cmd.sign({
 			sourceDir: path.resolve(pwd, './tmp'),
 			artifactsDir: '.',
 			ignoreFiles: ignoredFiles,
@@ -213,20 +206,16 @@ async function init() {
 			shouldExitProgram: false,
 		}));
 
-		/**
-		 *
-		 * @type {string|null}
-		 */
-		let signedXpi = null;
+		let signedXpi:string|null = null;
 		if (!!firefoxSignResult && typeof firefoxSignResult === 'object') {
 			success('Firefox signing done !');
 			if (Array.isArray(firefoxSignResult.downloadedFiles) && firefoxSignResult.downloadedFiles.length === 1) {
-				signedXpi = firefoxSignResult[0] ?? null;
+				signedXpi = firefoxSignResult.downloadedFiles.at(0) ?? null;
 			}
 		}
 
 		if (!signedXpi) {
-			fs.writeFileSync(path.normalize(`${pwd}/dist/z_toolbox_dev.update.json`), {
+			fs.writeFileSync(path.normalize(`${pwd}/dist/z_toolbox_dev.update.json`), JSON.stringify({
 				"addons": {
 					"ztoolbox_dev@zatsunenomokou.eu": {
 						"updates": [
@@ -240,7 +229,7 @@ async function init() {
 						]
 					}
 				}
-			}, {
+			}), {
 				encoding: 'utf-8',
 			});
 

@@ -24,17 +24,10 @@
 		"rootDir": "."
 	},
 	"include": [
-		"./main.ts",
-		"./browserViews/js/**/*.ts",
-		"./chrome_messaging/**/*.ts",
-		"./classes/**/*.ts",
-		"./src/**/*.ts",
-		"./locales/**/*.json"
+		"./webextension/**/*.ts",
 	],
 	"exclude": [
 		"./node_modules/*.ts",
-		"./**/*.d.ts",
-		"./browserViews/js/_fix_exports.ts",
-		"./browserViews/js/_import-map-loader.ts"
+		"./**/*.d.ts"
 	]
 }
