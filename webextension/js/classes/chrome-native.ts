@@ -1,18 +1,15 @@
 import {getCurrentTab} from "../utils/getCurrentTab.js";
-// @ts-ignore
-import {io} from "../../lib/socket.io.esm.min.js";
+import {io, type Socket} from "../../lib/socket.io.esm.min.js";
 import {isServiceWorker} from "../utils/browserDetect.js";
 import {ContentStyles, contentStyles, updateStyles} from "../variousFeatures/contentStyles.js";
 import {_tabStylesStoreKey} from "../constants.js";
 import {getPanelPorts} from "../panelPort.js";
 import {UserStyleTabData} from "../variousFeatures/types.js";
-
-export type SocketMessage<T> = {error: false} & {result: T} | {error: true|string};
-export type ResponseCallback<T> = (response:SocketMessage<T>) => void;
+import type {ClientToServerEvents, IChromeExtensionData, ServerToClientEvents} from "./bo/chromeNative.js";
 
 let chrome_native_token: string|null = null;
 // noinspection JSUnusedGlobalSymbols
-const socket = io('ws://localhost:42080', {
+const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io('ws://localhost:42080', {
 	reconnectionDelay: 2000,
 	reconnectionDelayMax: 10000,
 	randomizationFactor: 1, // Not needed, only local server
@@ -60,8 +57,8 @@ async function init() {
 		console.error('[chrome-native]', 'Missing token !');
 	}
 	setInterval(() => {
-		socket.emit('ping', function (reply:any) {
-			if (reply.error || reply.result !== 'pong') {
+		socket.emit('ping', function (reply) {
+			if (reply.error || ('result' in reply && reply.result !== 'pong')) {
 				console.error('[ping]', reply)
 			}
 		});
@@ -90,12 +87,12 @@ socket.on('connect', function () {
 	console.info('[ws open]', 'WEBSOCKET_OPENED: client connected to server');
 });
 
-socket.on('connect_error', function (err:any) {
+socket.on('connect_error', function (err) {
 	console.error('[ws error]', 'Socket encountered error: ' + err.message);
 });
 
 let isConnected = false;
-socket.on('ws open', function (err:any) {
+socket.on('ws open', function (err) {
 	console.log('[NativeMessaging]', 'ws open', err);
 
 	isConnected = true;
@@ -120,7 +117,7 @@ export function isNativeConnected() {
 	return isConnected;
 }
 
-socket.on('disconnect', function (reason:any, description:any) {
+socket.on('disconnect', function (reason, description) {
 	console.log('[NativeMessaging]', 'ws close', reason, description);
 
 	isConnected = true;
@@ -138,7 +135,7 @@ socket.on('log', function (...args:any[]) {
 
 
 
-socket.on('ping', function (cb:ResponseCallback<'pong'>) {
+socket.on('ping', function (cb) {
 	cb({
 		error: false,
 		result: 'pong'
@@ -146,7 +143,7 @@ socket.on('ping', function (cb:ResponseCallback<'pong'>) {
 });
 
 
-socket.on('openUrl', (url:string, cb:ResponseCallback<boolean>) => {
+socket.on('openUrl', (url:string, cb) => {
 	if (!url) {
 		return;
 	}
@@ -166,7 +163,7 @@ socket.on('openUrl', (url:string, cb:ResponseCallback<boolean>) => {
 });
 
 export function openUrlNative(socketId:string, tabId:number, url:string) {
-	return socket.emit('openUrl', socketId, url, function (reply: ResponseCallback<boolean>) {
+	return socket.emit('openUrl', socketId, url, function (reply) {
 		if ('error' in reply && reply.error === false) {
 			console.log('[openUrlNative]', reply);
 			chrome.tabs.remove(tabId)
@@ -177,7 +174,7 @@ export function openUrlNative(socketId:string, tabId:number, url:string) {
 	});
 }
 
-socket.on('closeActiveUrl', async (url:string) => {
+socket.on('closeActiveUrl', async (url) => {
 	const activeTab = await getCurrentTab()
 		.catch(console.error)
 	;
@@ -189,7 +186,7 @@ socket.on('closeActiveUrl', async (url:string) => {
 	}
 });
 
-socket.on('onSettingUpdate', function (preference: { id: string, oldValue: any, newValue: any }) {
+socket.on('onSettingUpdate', function (preference) {
 	updateSyncAllowedPreferences(preference)
 		.catch(console.error);
 });
@@ -374,28 +371,11 @@ async function sendSocketData() {
 		tabData,
 	});
 }
-export interface IChromeExtensionData {
-	browserName: string
-	userAgent: string
-	extensionId: string
-	tabData?: {
-		name: string
-		faviconUrl?: string
-		statusCode?: number
-
-		url?: string
-		domain?: string
-		ip?: string
-		ipMore?: string | false
-		pageRating?: string[]
-		useBlur?: boolean
-	} | null
-}
 
 let socketsData: Record<string, IChromeExtensionData> | null = null;
-socket.on('onUpdateSocketsData', function (_socketsData:Record<string, IChromeExtensionData>) {
+socket.on('onUpdateSocketsData', function (_socketsData) {
 	console.info('[NativeMessaging] onUpdateSocketsData', _socketsData);
-	delete _socketsData[socket.id];
+	if (socket.id !== undefined) delete _socketsData[socket.id];
 	socketsData = _socketsData;
 });
 
