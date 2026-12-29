@@ -54,18 +54,20 @@ export const THEME_LS_PREF_CACHE_KEY = '__theme_pref_cache';
 
 let themeStylesheetNode: HTMLLinkElement|null = null;
 
-export async function theme_update(currentTheme?:string, background_color?:string): Promise<void> {
+export async function theme_update(background_color?:string): Promise<void> {
 	if (!themeStylesheetNode) {
 		themeStylesheetNode = document.querySelector('#theme-stylesheet');
 	}
 
-	if (currentTheme === undefined || background_color === undefined) {
+	const darkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)'),
+		currentTheme = darkSchemePreferred.matches ? 'dark' : 'light';
+
+	if (background_color === undefined) {
 		let optionCache = null;
 		if (self.localStorage) {
 			try {
 				optionCache = JSON.parse(self.localStorage.getItem(THEME_LS_PREF_CACHE_KEY)!);
 
-				currentTheme = optionCache.theme;
 				background_color = optionCache.background_color;
 			} catch (e) {
 				console.error(e);
@@ -75,9 +77,8 @@ export async function theme_update(currentTheme?:string, background_color?:strin
 		(async () => {
 			const options = await getPreferences("theme", "background_color");
 
-			currentTheme = options.get("theme") ?? 'dark';
 			background_color = options.get("background_color") ?? '#000000';
-			theme_update(currentTheme, background_color)
+			theme_update(background_color)
 				.catch(console.error);
 
 			if (self.localStorage) {
