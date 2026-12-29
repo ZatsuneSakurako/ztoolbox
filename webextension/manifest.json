@@ -31,6 +31,7 @@
 		"clipboardWrite",
 		"contextMenus",
 		"downloads",
+		"nativeMessaging",
 		"notifications",
 		"offscreen",
 		"scripting",

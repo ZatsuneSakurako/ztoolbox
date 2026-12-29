@@ -7,6 +7,25 @@ import {getPanelPorts} from "../panelPort.js";
 import {UserStyleTabData} from "../variousFeatures/types.js";
 import type {ClientToServerEvents, IChromeExtensionData, ServerToClientEvents} from "./bo/chromeNative.js";
 import {IUserscriptJson} from "./bo/userscript.js";
+import {NativeMessagingClient} from "./native/client.js";
+import type {ExtensionToNative, NativeToExtension} from "./chrome-native_protocol.js";
+
+
+
+/**
+ * ./scripts/nativeMessaging_install.sh install --name "eu.zatsunesakurako.ztoolbox" --script "webextension/js/classes/chrome-native_host.js" --chrome "<chromeId>" --firefox "<firefoxId>"
+ */
+const host = new NativeMessagingClient<ExtensionToNative,NativeToExtension>('eu.zatsunesakurako.ztoolbox');
+host.on('host.ready', (readyEvent) => {
+	console.info('[ChromeNativeMessaging] host.ready :', readyEvent);
+});
+host.on('host.log', ({ level, message }) => {
+	console[level]('[ChromeNativeMessaging] host.log : ', message);
+});
+// host.request('echo', { text: "Lorem Ipsum Dolor Emet" }).then(console.dir, console.error);
+// host.request('sleep', { delay: 2_500 }).then(console.dir, console.error);
+
+
 
 let chrome_native_token: string|null = null;
 // noinspection JSUnusedGlobalSymbols
