@@ -188,6 +188,7 @@ do_install() {
 		mkdir -p "$WRAPPER_DIR"
 		cat >"$host_path" <<WRAPPER
 #!/bin/sh
+export NODE_OPTIONS="--enable-source-maps"
 exec '${node_bin}' '${script}' "\$@"
 WRAPPER
 		chmod 755 "$host_path"
