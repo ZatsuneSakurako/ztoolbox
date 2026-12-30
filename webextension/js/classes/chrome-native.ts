@@ -365,8 +365,9 @@ async function sendSocketData() {
 				// Stop if not valid url
 				new URL(activeTab.favIconUrl);
 
-				const blob: Blob = (await (await fetch(activeTab.favIconUrl)).blob());
-				favicon = await blobToBase64(blob);
+				const response = await fetch(activeTab.favIconUrl),
+					blob: Blob = await response.blob();
+				favicon = `data:${response.headers.get('content-type') ?? 'image/png'};base64,${await blobToBase64(blob)}`;
 			} catch (e) {
 				console.error('[sendSocketData] favIconUrl : ' + JSON.stringify(activeTab.favIconUrl), e);
 			}
