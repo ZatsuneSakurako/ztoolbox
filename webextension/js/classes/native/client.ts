@@ -39,6 +39,11 @@ export class NativeMessagingClient<ExtensionToNative extends baseExtensionToNati
 					chrome.runtime.lastError?.message ?? 'native host disconnected',
 				),
 			);
+			this.#receive({
+				kind: 'event',
+				event: 'host.disconnect',
+				payload: {},
+			});
 		});
 	}
 

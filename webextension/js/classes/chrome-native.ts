@@ -12,18 +12,74 @@ import type {ExtensionToNative, NativeToExtension} from "./chrome-native_protoco
 
 
 
+let isConnected = false;
+export function isNativeConnected() {
+	return isConnected;
+}
+
 /**
  * ./scripts/nativeMessaging_install.sh install --name "eu.zatsunesakurako.ztoolbox" --script "webextension/js/classes/chrome-native_host.js" --chrome "<chromeId>" --firefox "<firefoxId>"
  */
 const host = new NativeMessagingClient<ExtensionToNative,NativeToExtension>('eu.zatsunesakurako.ztoolbox');
 host.on('host.ready', (readyEvent) => {
 	console.info('[ChromeNativeMessaging] host.ready :', readyEvent);
+
+	isConnected = true;
+	for (let panelPort of getPanelPorts()) {
+		panelPort.postMessage({
+			id: 'isConnected',
+			data: isConnected,
+		});
+	}
+
+	refreshPreferences()
+		.catch(console.error);
+
+	updateStyles()
+		.catch(console.error);
 });
-host.on('host.log', ({ level, message }) => {
-	console[level]('[ChromeNativeMessaging] host.log : ', message);
+host.on('host.disconnect', (disconnectEvent) => {
+	console.info('[ChromeNativeMessaging] host.disconnect :', disconnectEvent);
+
+	isConnected = false;
+	for (let panelPort of getPanelPorts()) {
+		panelPort.postMessage({
+			id: 'isConnected',
+			data: isConnected,
+		});
+	}
 });
-// host.request('echo', { text: "Lorem Ipsum Dolor Emet" }).then(console.dir, console.error);
-// host.request('sleep', { delay: 2_500 }).then(console.dir, console.error);
+host.on('host.log', (payload) => {
+	console[payload.level]('[ChromeNativeMessaging] host.log : ', payload.message);
+});
+
+const preferences = new Map<string, any | undefined>();
+async function refreshPreferences(ids?:string[]): Promise<void> {
+	const result = await host.request('getSettings', (ids && ids.length > 0) ? { ids } : {});
+	if ('error' in result) {
+		throw new Error(result.error);
+	}
+
+	preferences.clear();
+	for (let [id, value] of Object.entries(result.data)) {
+		preferences.set(id, value);
+	}
+
+	for (let panelPort of getPanelPorts()) {
+		panelPort.postMessage({
+			id: 'preference_update',
+			changes: result.data,
+		});
+	}
+}
+
+export async function getUserscripts(): Promise<IUserscriptJson[] | void> {
+	const result = await host.request('getUserscripts', {});
+	if ('error' in result) throw result.error;
+	return result.userscripts;
+}
+
+
 
 
 
@@ -111,42 +167,15 @@ socket.on('connect_error', function (err) {
 	console.error('[ws error]', 'Socket encountered error: ' + err.message);
 });
 
-let isConnected = false;
 socket.on('ws open', function (err) {
 	console.log('[NativeMessaging]', 'ws open', err);
 
-	isConnected = true;
-	for (let panelPort of getPanelPorts()) {
-		panelPort.postMessage({
-			id: 'isConnected',
-			data: isConnected,
-		});
-	}
-
 	sendSocketData()
-		.catch(console.error);
-
-	getSyncAllowedPreferences()
-		.catch(console.error);
-
-	updateStyles()
 		.catch(console.error);
 });
 
-export function isNativeConnected() {
-	return isConnected;
-}
-
 socket.on('disconnect', function (reason, description) {
 	console.log('[NativeMessaging]', 'ws close', reason, description);
-
-	isConnected = true;
-	for (let panelPort of getPanelPorts()) {
-		panelPort.postMessage({
-			id: 'isConnected',
-			data: isConnected,
-		});
-	}
 });
 
 socket.on('log', function (...args:any[]) {
@@ -204,11 +233,6 @@ socket.on('closeActiveUrl', async (url) => {
 			.catch(console.error)
 		;
 	}
-});
-
-socket.on('onSettingUpdate', function (preference) {
-	updateSyncAllowedPreferences(preference)
-		.catch(console.error);
 });
 
 
@@ -419,61 +443,6 @@ export async function ping() {
 	}
 }
 
-async function getPreferences(ids:string[]): Promise<Map<string, undefined|any>> {
-	const {result} = await socket.timeout(timeout).emitWithAck('getPreferences', ids),
-		output = new Map()
-	;
-	for (let {id, value} of result) {
-		output.set(id, value);
-	}
-	return output;
-}
-
-
-
-/**
- *
- * @type {Map<string, any | undefined>}
- */
-const syncPreferences = new Map();
-async function getSyncAllowedPreferences() {
-	const newPreferences = await getPreferences([]);
-
-	syncPreferences.clear();
-	for (let [id, value] of newPreferences) {
-		syncPreferences.set(id, value);
-	}
-}
-async function updateSyncAllowedPreferences(data: any) {
-	if (!data.id) {
-		return;
-	}
-
-	console.log('[NativeMessaging] onSettingUpdate', data);
-	const {id, newValue} = data;
-	if (newValue === undefined) {
-		syncPreferences.delete(id);
-	} else {
-		syncPreferences.set(id, newValue);
-	}
-
-	for (let panelPort of getPanelPorts()) {
-		panelPort.postMessage({
-			id: 'preference_update',
-			changes: {
-				[id]: newValue,
-			},
-		});
-	}
-}
-
 export function getPreference(id:string): any {
-	return syncPreferences.get(id);
-}
-
-
-
-export async function getUserscripts(): Promise<IUserscriptJson[] | void> {
-	const {result} = await socket.timeout(timeout).emitWithAck('getUserscripts');
-	return result;
+	return preferences.get(id);
 }
