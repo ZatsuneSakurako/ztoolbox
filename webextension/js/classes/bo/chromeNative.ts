@@ -39,16 +39,4 @@ export interface IChromeExtensionData {
 	browserName: string
 	userAgent: string
 	extensionId: string
-	tabData?: {
-		name: string
-		faviconUrl?: string
-		statusCode?: number
-
-		url?: string
-		domain?: string
-		ip?: string
-		ipMore?: string | false
-		pageRating?: string[]
-		useBlur?: boolean
-	} | null
 }

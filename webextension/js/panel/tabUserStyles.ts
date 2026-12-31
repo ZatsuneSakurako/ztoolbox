@@ -11,6 +11,7 @@ import {matchesChromePattern} from "../matchesChromePattern.js";
 import {getCurrentTab} from "../utils/getCurrentTab.js";
 import {port} from "./panel-port.js";
 import type {UserScript, UserStyle} from "../variousFeatures/types.js";
+import type {SocketData} from "../classes/bo/chromeNative.js";
 
 const idTabUserStyles = 'idTabUserStyles';
 
@@ -22,15 +23,6 @@ interface TabStylesData {
 	matchedStyles?: string[];
 	menus?: Record<string, TabMenuEntry>;
 	executedScripts?: string[];
-}
-
-/** Shape of one socket entry returned by the background `getSocketsData` message. */
-interface SocketData {
-	browserName: string;
-	tabData?: {
-		name?: string;
-		faviconUrl?: string;
-	};
 }
 
 export interface GetTabUserStylesResult {
@@ -194,11 +186,10 @@ export async function updateData(activeTab: chrome.tabs.Tab): Promise<void> {
 		for (const [socketId, data] of socketsData) {
 			menuCommands.push({
 				id: 'tabMover_' + socketId,
-				name: data.tabData?.name ?? data.browserName,
-				title: data.tabData?.name ? data.browserName : undefined,
+				name: data.browserName,
 				fileName: '_tabMover',
 				autoClose: true,
-				icon: data.tabData?.faviconUrl ?? 'web',
+				icon: 'web',
 			});
 		}
 

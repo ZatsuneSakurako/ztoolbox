@@ -1,10 +1,8 @@
 import {getCurrentTab} from "../utils/getCurrentTab.js";
 import {io, type Socket} from "../../lib/socket.io.esm.min.js";
 import {isServiceWorker} from "../utils/browserDetect.js";
-import {ContentStyles, contentStyles, updateStyles} from "../variousFeatures/contentStyles.js";
-import {_tabStylesStoreKey} from "../constants.js";
+import {updateStyles} from "../variousFeatures/contentStyles.js";
 import {getPanelPorts} from "../panelPort.js";
-import {UserStyleTabData} from "../variousFeatures/types.js";
 import type {ClientToServerEvents, IChromeExtensionData, ServerToClientEvents} from "./bo/chromeNative.js";
 import {IUserscriptJson} from "./bo/userscript.js";
 import {NativeMessagingClient} from "./native/client.js";
@@ -239,49 +237,6 @@ socket.on('closeActiveUrl', async (url) => {
 
 
 
-chrome.storage.onChanged.addListener(async (changes, area) => {
-	if (area === 'session' && _tabStylesStoreKey in changes) {
-		sendSocketData()
-			.catch(console.error)
-		;
-	}
-});
-
-chrome.windows.onFocusChanged.addListener(async function onFocusChanged(windowId) {
-	const window = await chrome.windows.get(windowId)
-		.catch(console.error)
-	;
-	if (!window) {
-		console.warn('[sendSocketData] UNREACHABLE_ACTIVE_TAB')
-		await sendSocketData()
-			.catch(console.error)
-		;
-		return;
-	}
-	if (window.type !== 'normal') {
-		return;
-	}
-
-	const tabs = await chrome.tabs.query({
-		windowId
-	}).catch(console.error);
-	if (!tabs || !tabs.length) {
-		return;
-	}
-	// chrome.windows.onFocusChanged.removeListener(onFocusChanged);
-
-
-
-	await sendSocketData()
-		.catch(console.error)
-	;
-});
-chrome.tabs.onActivated.addListener(async function onFocusChanged(_) {
-	await sendSocketData()
-		.catch(console.error)
-	;
-});
-
 async function getBrowserName() {
 	if (!!navigator?.userAgentData) {
 		const searchedBrands = new Set(['vivaldi', 'firefox', 'opera', 'brave'])
@@ -327,93 +282,11 @@ async function getBrowserName() {
 	return browserName;
 }
 
-async function blobToBase64(blob: Blob): Promise<string> {
-	const buffer = await blob.arrayBuffer();
-	const bytes = new Uint8Array(buffer);
-
-	// Build a binary string in chunks to avoid call stack limits on large files
-	const chunkSize = 0x8000;
-	let binary = "";
-	for (let i = 0; i < bytes.length; i += chunkSize) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-	}
-
-	return btoa(binary);
-}
-
 async function sendSocketData() {
-	let tabData:Exclude<IChromeExtensionData['tabData'], undefined|null> | null = null;
-	const activeTab = await getCurrentTab()
-		.catch(console.error)
-	;
-	if (activeTab && activeTab.id !== undefined) {
-		try {
-			const _contentStyles: ContentStyles = await contentStyles;
-			const _tabData: UserStyleTabData = _contentStyles.tabData[activeTab.id.toString(36)];
-			if (_tabData && _tabData.customData && _tabData.customData.requestDetails) {
-				tabData = _tabData.customData.requestDetails as any;
-				if (tabData !== null) tabData.pageRating = _tabData.customData.metaRating as string[];
-			}
-		} catch (e) {
-			console.error(e);
-		}
-
-		/**
-		 *
-		 * @type {URL|undefined}
-		 */
-		let url = undefined;
-		/**
-		 *
-		 * @type {string|undefined}
-		 */
-		let domain = undefined;
-		if (activeTab.url) {
-			try {
-				url = new URL(activeTab.url);
-				domain = url.hostname;
-			} catch (e) {
-				console.error('[sendSocketData] activeTab url : ' + JSON.stringify(activeTab.url), e);
-			}
-		}
-
-		let ipMore:string | false = false;
-		if (url && tabData && url.hostname !== tabData.ip) {
-			ipMore = url.hostname;
-			domain = undefined;
-		}
-
-		let favicon: string|null = null;
-		if (activeTab.favIconUrl) {
-			try {
-				// Stop if not valid url
-				new URL(activeTab.favIconUrl);
-
-				const response = await fetch(activeTab.favIconUrl),
-					blob: Blob = await response.blob();
-				favicon = `data:${response.headers.get('content-type') ?? 'image/png'};base64,${await blobToBase64(blob)}`;
-			} catch (e) {
-				console.error('[sendSocketData] favIconUrl : ' + JSON.stringify(activeTab.favIconUrl), e);
-			}
-		}
-
-		tabData = {
-			name: activeTab.title ?? 'Untitled',
-			faviconUrl: favicon ?? undefined,
-			statusCode: tabData?.statusCode,
-			url: activeTab.url,
-			domain,
-			ip: tabData?.ip,
-			ipMore,
-			useBlur: tabData?.pageRating?.includes('mature') || tabData?.pageRating?.includes('RTA-5042-1996-1400-1577-RTA'),
-		}
-	}
-
 	socket.emit('updateSocketData', {
 		userAgent: navigator.userAgent,
 		browserName: await getBrowserName(),
 		extensionId: chrome.runtime.id,
-		tabData,
 	});
 }
 

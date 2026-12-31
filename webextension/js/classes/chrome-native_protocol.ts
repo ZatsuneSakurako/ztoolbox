@@ -1,5 +1,4 @@
 import type {baseExtensionToNative, baseNativeToExtension} from "./native/client.js";
-import {getUserscripts} from "./chrome-native.js";
 import {IUserscriptJson} from "./bo/userscript.js";
 
 /** Requests the extension sends to the host. Each one is answered exactly once. */
