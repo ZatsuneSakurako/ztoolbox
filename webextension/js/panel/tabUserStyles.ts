@@ -11,7 +11,6 @@ import {matchesChromePattern} from "../matchesChromePattern.js";
 import {getCurrentTab} from "../utils/getCurrentTab.js";
 import {port} from "./panel-port.js";
 import type {UserScript, UserStyle} from "../variousFeatures/types.js";
-import type {SocketData} from "../classes/bo/chromeNative.js";
 
 const idTabUserStyles = 'idTabUserStyles';
 
@@ -174,41 +173,6 @@ export async function updateData(activeTab: chrome.tabs.Tab): Promise<void> {
 		return;
 	}
 
-	try {
-		const socketsData = new Map<string, SocketData>(Object.entries(
-			(await chrome.runtime.sendMessage(chrome.runtime.id, {
-				id: 'getSocketsData',
-				data: {},
-			})) ?? [],
-		) as [string, SocketData][]);
-
-		const menuCommands: ZMenuCommand[] = [];
-		for (const [socketId, data] of socketsData) {
-			menuCommands.push({
-				id: 'tabMover_' + socketId,
-				name: data.browserName,
-				fileName: '_tabMover',
-				autoClose: true,
-				icon: 'web',
-			});
-		}
-
-		if (menuCommands.length > 0) {
-			$tabUserStyles.append(ZPanelItem.build({
-				title: 'Tab mover',
-				data: {
-					id: 'tabMover',
-					fileName: '_tabMover',
-					enabled: null,
-					isScriptExecuted: true,
-					menuCommands,
-				},
-			}));
-		}
-	} catch (e) {
-		console.error(e);
-	}
-
 	const tabData = await dataPromise;
 	if (!tabData.userStyles.length && !tabData.userScripts.length) {
 		$tabUserStyles.append(ZPanelItem.build({
@@ -331,24 +295,6 @@ document.addEventListener('click', function (ev) {
 	if (!target || !eventName) return;
 
 	console.log(eventName, target, element.dataset.userscriptAutoClose !== undefined);
-
-	if (eventName.startsWith('tabMover_')) {
-		console.trace(eventName);
-		(async () => {
-			const tab = await getCurrentTab();
-			if (!tab) return;
-
-			await chrome.runtime.sendMessage(chrome.runtime.id, {
-				id: 'openUrlNative',
-				data: {
-					socketId: eventName.replace(/^tabMover_/i, ''),
-					tabId: tab.id,
-					url: tab.url,
-				},
-			});
-		})().catch(console.error);
-		return;
-	}
 
 	(async () => {
 		try {
