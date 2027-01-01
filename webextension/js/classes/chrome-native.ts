@@ -15,8 +15,32 @@ export function isNativeConnected() {
  * ./scripts/nativeMessaging_install.sh install --name "eu.zatsunesakurako.ztoolbox" --script "webextension/js/classes/chrome-native_host.js" --chrome "<chromeId>" --firefox "<firefoxId>"
  */
 const host = new NativeMessagingClient<ExtensionToNative,NativeToExtension>('eu.zatsunesakurako.ztoolbox');
-host.on('host.ready', (readyEvent) => {
+host.on('host.ready', async (readyEvent) => {
 	console.info('[ChromeNativeMessaging] host.ready :', readyEvent);
+
+	isConnected = true;
+
+
+
+	/*
+	 * TODO clean when Firefox support real manifest v3
+	 * If background page present, then running in Firefox without full manifest v3 support
+	 */
+	let haveBackgroundPage = location.pathname.endsWith('panel.html');
+	if (!haveBackgroundPage && typeof chrome.runtime.getBackgroundPage === 'function') {
+		try {
+			await chrome.runtime.getBackgroundPage();
+			haveBackgroundPage = true;
+		} catch (e) {
+			console.debug(e);
+		}
+	}
+	if (haveBackgroundPage) {
+		console.debug('Ignoring "chromeNative" websocket');
+		return;
+	}
+
+
 
 	isConnected = true;
 	for (let panelPort of getPanelPorts()) {

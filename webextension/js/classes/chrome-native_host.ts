@@ -14,6 +14,31 @@ const startedAt = new Date().toISOString(),
 	SETTINGS_PATH = path.normalize(DATA_PATH + '/settings.json'),
 	USERSCRIPTS_PATH = path.normalize(DATA_PATH + '/userscripts/');
 
+
+
+function detectBrowser() {
+	let browserName:string|null = null;
+	let browserType:'chrome'|'firefox'|null = null;
+	if ('CHROME_WRAPPER' in process.env && process.env.CHROME_WRAPPER) {
+		browserType = 'chrome';
+
+		const chromeWrapperBaseName = path.basename(process.env.CHROME_WRAPPER);
+		if (chromeWrapperBaseName.includes('brave')) {
+			browserName = 'brave';
+		} else if (chromeWrapperBaseName.includes('vivaldi')) {
+			browserName = 'vivaldi';
+		} else if (chromeWrapperBaseName.includes('opera')) {
+			browserName = 'opera';
+		} else {
+			browserName = 'chrome';
+		}
+	}
+
+	return {browserName, browserType};
+}
+
+
+
 /**
  * Node must write to stderr only: stdout is the message channel.
  */

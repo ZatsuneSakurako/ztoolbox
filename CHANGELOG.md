@@ -3,8 +3,7 @@
 * i : Move from Nunjuck templates to native [Web Component](https://developer.mozilla.org/en-US/docs/Web/API/Web_components)
 * i : Simplify button from panel header
 * i : Use [CSS `prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-color-scheme) to decide dark theme or not
-* i : Replacing `socket.io` connection with [Native messaging
-  ](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging), currently for the preferences and the UserScript / UserStyle
+* i : Replaced `socket.io` connection with [Native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging), currently for the preferences and the UserScript / UserStyle
 * \- : Remove HTTP status badge
 * \- : Remove new tab page
 * \- : UserScript manual `run-at` support removed

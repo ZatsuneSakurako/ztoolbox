@@ -20,6 +20,15 @@
 # other LibreWolf locations only when that install exists on disk, and lets
 # you force any extra directory with --firefox-dir.
 #
+# ungoogled-chrome installed using flatpak note :
+# Check permissions with :    flatpak info --show-permissions io.github.ungoogled_software.ungoogled_chromium
+# The extension ID will be different if the extension is added before allowing home access !
+#
+# 1. Allow home access        flatpak override --user --filesystem=home io.github.ungoogled_software.ungoogled_chromium
+# 2. Allow `node` execution : flatpak override --user --talk-name=org.freedesktop.Flatpak io.github.ungoogled_software.ungoogled_chromium
+# 3. Kill the app :           flatpak kill io.github.ungoogled_software.ungoogled_chromium
+# 4. Add the extension in ungoogled-chrome
+#
 # Usage:
 #   ./nativeMessaging_install.sh install  --name com.example.host --script /path/to/host.js \
 #                                  [--chrome ID1,ID2] [--firefox ID1,ID2]
@@ -57,6 +66,7 @@ CHROME_DIRS=(
 	"${HOME}/.config/chromium/NativeMessagingHosts"
 	"${HOME}/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts"
 	"${HOME}/.config/vivaldi/NativeMessagingHosts"
+	"${HOME}/.var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium/NativeMessagingHosts"
 )
 
 # ~/.mozilla/native-messaging-hosts is the canonical Firefox location and is
@@ -189,7 +199,14 @@ do_install() {
 		cat >"$host_path" <<WRAPPER
 #!/bin/sh
 export NODE_OPTIONS="--enable-source-maps"
-exec '${node_bin}' '${script}' "\$@"
+in_flatpak() {
+  [ -f /.flatpak-info ]
+}
+if in_flatpak; then
+  exec flatpak-spawn --host '${node_bin}' '${script}' "\$@"
+else
+  exec '${node_bin}' '${script}' "\$@"
+fi
 WRAPPER
 		chmod 755 "$host_path"
 		info "wrapper created: ${host_path}"
