@@ -178,7 +178,7 @@ do_install() {
 		[[ "$chrome_json" != "[]" ]] || die "--chrome produced no extension ids"
 	fi
 	if [[ -n "$FIREFOX_IDS" ]]; then
-		firefox_json="$(ids_to_json_array "$FIREFOX_IDS" "")"
+		firefox_json="$(ids_to_json_array "$FIREFOX_IDS" "" "")"
 		[[ "$firefox_json" != "[]" ]] || die "--firefox produced no extension ids"
 	fi
 	[[ -n "$chrome_json" || -n "$firefox_json" ]] ||

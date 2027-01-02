@@ -56,15 +56,7 @@ host.on('host.ready', async (readyEvent) => {
 	 * TODO clean when Firefox support real manifest v3
 	 * If background page present, then running in Firefox without full manifest v3 support
 	 */
-	let haveBackgroundPage = location.pathname.endsWith('panel.html');
-	if (!haveBackgroundPage && typeof chrome.runtime.getBackgroundPage === 'function') {
-		try {
-			await chrome.runtime.getBackgroundPage();
-			haveBackgroundPage = true;
-		} catch (e) {
-			console.debug(e);
-		}
-	}
+	const haveBackgroundPage = location.pathname.endsWith('panel.html');
 	if (haveBackgroundPage) {
 		console.debug('Ignoring "chromeNative" websocket');
 		return;
