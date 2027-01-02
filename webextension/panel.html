@@ -13,10 +13,8 @@
 	<link rel="preload" href="js/panel/panel-init.js" as="script" crossorigin="anonymous" />
 	<link rel="preload" href="js/classes/chrome-preferences.js" as="script" crossorigin="anonymous" />
 	<link rel="preload" href="js/constants.js" as="script" crossorigin="anonymous" />
-	<link rel="preload" href="js/translation-api.js" as="script" crossorigin="anonymous" />
 	<link rel="preload" href="js/utils/browserDetect.js" as="script" crossorigin="anonymous" />
 	<link rel="preload" href="js/utils/getCurrentTab.js" as="script" crossorigin="anonymous" />
-	<link rel="preload" href="js/utils/appendTo.js" as="script" crossorigin="anonymous" />
 
 
 	<link rel="stylesheet" href="assets/css/custom-scrollbar.css" type="text/css" />
@@ -30,44 +28,17 @@
 </head>
 <body class="page-panel">
 	<header>
-		<button id="openDelegatedMain" data-translate-title="openDelegatedMain" class="if-delegated-version"><span class="material-symbols-outlined">house_siding</span></button>
-		<a href="newTab.html" class="if-delegated-version" role="button" target="_blank">
-			<span class="material-symbols-outlined">new_window</span>
-		</a>
-		<button id="refreshUserStyles" class="if-delegated-version" data-translate-title="refreshUserscripts">
+		<button id="refreshUserStyles" title="Refresh UserScripts">
 			<span class="material-symbols-outlined">refresh</span>
 		</button>
-		<button id="settings" class="hide" data-translate-title="Settings"><span class="material-symbols-outlined">settings</span></button>
 	</header>
 
-	<main id="panelContent">
-		<div id="requestPermissionItem" class="button buttonItem hide">
-			<span class="icon"><span class="material-symbols-outlined">lock</span></span>
-			<div class="title" data-translate-id="permission_missing">Permission missing !</div>
-		</div>
-		<div id="idTabUserStyles" class="fui-list fui-list_no-padding fui-list_no-pointer"></div>
-
-		<div id="preferences" class="pref_group if-normal-version">
-			<div class="preferenceContainer">
-				<label for="theme" data-translate-id="theme_title"></label>
-				<select id="theme" required>
-					<option value="dark" data-translate-id="theme_dark"></option>
-					<option value="light" data-translate-id="theme_light"></option>
-				</select>
-			</div>
-			<div class="preferenceContainer">
-				<label for="background_color" data-translate-id="background_color_title"></label>
-				<input type="color" id="background_color" required>
-			</div>
-		</div>
-	</main>
+	<main id="idTabUserStyles" class="fui-list fui-list_no-padding fui-list_no-pointer"></main>
 
 	<footer>
-		<span data-translate-id="footer_title">Addon under GPL v3 licence</span>
-		<div>
-			<span data-translate-id="footer_by">By</span><!--
-			--> <a href="https://github.com/ZatsuneNoMokou/" target="_blank">ZatsuneNoMokou</a><!--
-			--> <span id="current_version"></span>
+		Addon under GPL v3 licence
+		<div><!--
+			-->By <a href="https://github.com/ZatsuneSakurako/" target="_blank">ZatsuneSakurako</a>
 		</div>
 	</footer>
 

@@ -1,7 +1,17 @@
+# 4.0.0
+* i : Code cleaning
+* i : Move from Nunjuck templates to native [Web Component](https://developer.mozilla.org/en-US/docs/Web/API/Web_components)
+* i : Use [CSS `prefers-color-scheme`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-color-scheme) to decide dark theme or not
+* i : Replaced `socket.io` connection with [Native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging), with tab mover feature and button from panel removed
+* \- : Remove HTTP status badge
+* \- : Remove new tab page
+* \- : UserScript manual `run-at` support removed
+* \- : Tab mover
+
 # 3.8.0
 * i: Minimum version Firefox 154
 * \+: UserScript `run-at` "panel" value is now supported with Firefox
-* 
+
 # 3.7.5
 * fix: `isFirefox` error in `index.js`
 
