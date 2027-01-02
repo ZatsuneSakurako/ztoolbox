@@ -85,7 +85,7 @@ async function init() {
 	fs.mkdirSync(tmpPath);
 
 	echo("Copying into tmp folder");
-	await errorHandler(exec("cd " + pwd + " && cp -rt tmp ./webextension/_locales ./webextension/assets ./webextension/js ./webextension/lib ./webextension/*.html ./webextension/icon*.png ./webextension/LICENSE ./webextension/manifest.json"));
+	await errorHandler(exec("cd " + pwd + " && cp -rt tmp ./webextension/_locales ./webextension/assets ./webextension/js ./webextension/*.html ./webextension/icon*.png ./webextension/LICENSE ./webextension/manifest.json"));
 
 
 
