@@ -15,10 +15,40 @@ export function isNativeConnected() {
  * ./scripts/nativeMessaging_install.sh install --name "eu.zatsunesakurako.ztoolbox" --script "webextension/js/classes/chrome-native_host.js" --chrome "<chromeId>" --firefox "<firefoxId>"
  */
 const host = new NativeMessagingClient<ExtensionToNative,NativeToExtension>('eu.zatsunesakurako.ztoolbox');
+let lastHostReady:NativeToExtension['host.ready']['payload'] | {
+	detectedBrowser: NativeToExtension['host.ready']['payload']['detectedBrowser']
+} | null = (() => {
+	if (!!navigator?.userAgentData) {
+		const isLadybird = /Ladybird/i.test(navigator.userAgent);
+		if (isLadybird) {
+			return {
+				detectedBrowser: {
+					browserName: "Ladybird",
+					browserType: 'ladybird'
+				}
+			}
+		}
+
+		const searchedBrands = new Set(['vivaldi', 'firefox', 'opera', 'brave'])
+		const browserBrand = navigator.userAgentData.brands
+			.find(uaBrandData => searchedBrands.has(uaBrandData.brand.toLowerCase()))
+		;
+		if (browserBrand && browserBrand.brand !== null) {
+			return {
+				detectedBrowser: {
+					browserName: browserBrand.brand,
+					browserType: (browserBrand.brand === 'firefox' ? 'firefox' : 'chrome'),
+				},
+			} as const;
+		}
+	}
+	return null;
+})();
 host.on('host.ready', async (readyEvent) => {
 	console.info('[ChromeNativeMessaging] host.ready :', readyEvent);
 
 	isConnected = true;
+	lastHostReady = readyEvent;
 
 
 

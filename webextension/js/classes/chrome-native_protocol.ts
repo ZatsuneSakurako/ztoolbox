@@ -35,7 +35,7 @@ export interface ExtensionToNative extends baseExtensionToNative {
 
 /** Notifications the host pushes to the extension. Fire and forget. */
 export interface NativeToExtension extends baseNativeToExtension {
-	'host.ready': { payload: { pid: number; startedAt: string } };
+	'host.ready': { payload: { pid: number; startedAt: string; detectedBrowser: { browserName: string | null, browserType: "chrome" | "firefox" | 'ladybird' | null } } };
 	'host.disconnect': { payload: {} };
 	'host.log': { payload: { level: 'info' | 'warn' | 'error'; message: string } };
 	'vault.changed': { payload: { itemCount: number } };

@@ -17,8 +17,8 @@ const startedAt = new Date().toISOString(),
 
 
 function detectBrowser() {
-	let browserName:string|null = null;
-	let browserType:'chrome'|'firefox'|null = null;
+	let browserName:string|null = null,
+		browserType:'chrome'|'firefox'|null = null;
 	if ('CHROME_WRAPPER' in process.env && process.env.CHROME_WRAPPER) {
 		browserType = 'chrome';
 
@@ -34,7 +34,7 @@ function detectBrowser() {
 		}
 	}
 
-	return {browserName, browserType};
+	return { browserName, browserType };
 }
 
 
@@ -157,5 +157,5 @@ process.stdout.on('error', (error: NodeJS.ErrnoException) => {
 	throw error;
 });
 
-await host.emit('host.ready', { pid: process.pid, startedAt });
+await host.emit('host.ready', { pid: process.pid, startedAt, detectedBrowser: detectBrowser(), });
 await host.listen();
