@@ -5,8 +5,7 @@
 	"description": "Web Extension to test various things.",
 	"type": "module",
 	"dependencies": {
-		"material-symbols": "^0.40.2",
-		"socket.io-client": "^4.8.1"
+		"material-symbols": "^0.40.2"
 	},
 	"devDependencies": {
 		"@types/chrome": "^0.1.32",
