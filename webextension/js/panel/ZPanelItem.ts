@@ -164,16 +164,16 @@ export class ZPanelItem extends HTMLElement {
 	#render(): void {
 		this.replaceChildren();
 
-		const data = this.#entry?.data || null;
-		const isExecuted = data?.isScriptExecuted === true;
-		const hasMenu = commandsFor(data).length > 0;
+		const data = this.#entry?.data || null,
+			isExecuted = data?.isScriptExecuted === true,
+			hasMenu = commandsFor(data).length > 0;
 
-		// The template dereferences `data` unconditionally, so the empty
-		// state has to survive without it — see the non-null assertions below.
-		this.setAttribute('name', `${data!.isCss ? 'userStyle' : 'userScript'}-${data!.id}`);
+		if (data) {
+			this.setAttribute('name', `${data.isCss ? 'userStyle' : 'userScript'}-${data.id}`);
+		}
 		this.className = '';
 		this.classList.add(...this.#computeItemClass(data, isExecuted, hasMenu));
-		if (data!.enabled !== null) {
+		if (data?.enabled !== null) {
 			this.append(data ? this.#buildCheckbox(data) : this.#buildEmptyIcon());
 		}
 		this.append(this.#buildTitle(data, isExecuted));

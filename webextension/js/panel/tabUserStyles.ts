@@ -60,10 +60,10 @@ async function getTabUserStyles(tab: chrome.tabs.Tab): Promise<GetTabUserStylesR
 	let executedScripts = new Set<string>();
 	let menus: Record<string, TabMenuEntry> = {};
 	try {
-		const tabData: TabStylesData = result[_tabStylesStoreKey][tab.id!.toString(36)];
-		matchedStyles = tabData.matchedStyles;
-		menus = tabData.menus ?? {};
-		executedScripts = new Set(tabData.executedScripts ?? []);
+		const tabData: TabStylesData | undefined = _tabStylesStoreKey in result && tab.id!.toString(36) in result[_tabStylesStoreKey] ? result[_tabStylesStoreKey][tab.id!.toString(36)] : undefined;
+		matchedStyles = tabData?.matchedStyles;
+		menus = tabData?.menus ?? {};
+		executedScripts = new Set(tabData?.executedScripts ?? []);
 	} catch (e) {
 		console.error(e);
 	}
